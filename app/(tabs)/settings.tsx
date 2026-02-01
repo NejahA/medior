@@ -1,25 +1,30 @@
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  Switch,
-  Alert,
-} from "react-native";
-import { useState, useCallback } from "react";
-import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import {
+  Alert,
+  ScrollView,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
+import { useTheme } from "../(tabs)/contexts/ThemeContext";
 import { clearMoodEntries } from "../utils/moodtracker";
+import {
+  registerForLocalNotificationsAsync,
+  syncNotificationsWithSettings,
+} from "../utils/notifications"; // ← updated import
 
 const SETTINGS_KEY = "@meditation_settings";
 
 interface Settings {
   notificationsEnabled: boolean;
-  reminderTime: string;
+  reminderTime: string; // "HH:mm"
   soundEnabled: boolean;
   vibrationEnabled: boolean;
-  darkModeEnabled: boolean;
   autoPlayNext: boolean;
 }
 
@@ -28,12 +33,12 @@ const DEFAULT_SETTINGS: Settings = {
   reminderTime: "09:00",
   soundEnabled: true,
   vibrationEnabled: true,
-  darkModeEnabled: false,
   autoPlayNext: false,
 };
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const { theme, setTheme, colors } = useTheme();
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [stats, setStats] = useState({
     totalMinutes: 0,
@@ -45,14 +50,42 @@ export default function SettingsScreen() {
     useCallback(() => {
       loadSettings();
       loadStats();
+      setupNotifications();
     }, []),
   );
+
+  const setupNotifications = async () => {
+    const granted = await registerForLocalNotificationsAsync();
+    if (!granted) {
+      // Optional: show one-time alert explaining limited functionality
+      return;
+    }
+
+    // Sync current settings → schedule / cancel reminder as needed
+    syncNotificationsWithSettings(
+      settings.notificationsEnabled,
+      settings.reminderTime,
+    );
+  };
 
   const loadSettings = async () => {
     try {
       const saved = await AsyncStorage.getItem(SETTINGS_KEY);
       if (saved) {
-        setSettings(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+        setSettings(parsed);
+
+        // Immediately sync notifications when settings are loaded
+        await syncNotificationsWithSettings(
+          parsed.notificationsEnabled,
+          parsed.reminderTime,
+        );
+      } else {
+        // First time → apply default
+        await syncNotificationsWithSettings(
+          DEFAULT_SETTINGS.notificationsEnabled,
+          DEFAULT_SETTINGS.reminderTime,
+        );
       }
     } catch (error) {
       console.error("Error loading settings:", error);
@@ -69,18 +102,29 @@ export default function SettingsScreen() {
       setStats({
         streak: streakStr ? parseInt(streakStr, 10) : 0,
         totalMinutes: totalStr ? parseInt(totalStr, 10) : 0,
-        sessions: 0, // You'd calculate this from session progress
+        sessions: 0, // calculate from session history if needed
       });
     } catch (error) {
       console.error("Error loading stats:", error);
     }
   };
 
-  const updateSetting = async (key: keyof Settings, value: any) => {
+  const updateSetting = async <K extends keyof Settings>(
+    key: K,
+    value: Settings[K],
+  ) => {
     try {
       const updated = { ...settings, [key]: value };
       setSettings(updated);
       await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
+
+      // Handle notification changes
+      if (key === "notificationsEnabled" || key === "reminderTime") {
+        await syncNotificationsWithSettings(
+          updated.notificationsEnabled,
+          updated.reminderTime,
+        );
+      }
     } catch (error) {
       console.error("Error updating setting:", error);
     }
@@ -150,11 +194,15 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView
-      className="flex-1 bg-background"
+      className="flex-1"
+      style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ paddingBottom: 100 }}
     >
       {/* Header */}
-      <View className="bg-primary pt-16 pb-8 px-6">
+      <View
+        style={{ backgroundColor: colors.primary }}
+        className="pt-16 pb-8 px-6"
+      >
         <View className="flex-row items-center mb-2">
           <TouchableOpacity className="mr-4" onPress={() => router.back()}>
             <Ionicons name="arrow-back" size={28} color="white" />
@@ -163,7 +211,7 @@ export default function SettingsScreen() {
         </View>
       </View>
 
-      {/* Account Stats */}
+      {/* Stats */}
       <View className="bg-white px-6 py-6 mb-4">
         <Text className="text-lg font-bold text-text mb-4">Your Stats</Text>
         <View className="flex-row justify-between">
@@ -188,7 +236,7 @@ export default function SettingsScreen() {
         </View>
       </View>
 
-      {/* Notifications Section */}
+      {/* Notifications */}
       <View className="bg-white px-6 py-4 mb-4">
         <Text className="text-lg font-bold text-text mb-2">Notifications</Text>
 
@@ -213,17 +261,18 @@ export default function SettingsScreen() {
             label="Reminder Time"
             value={settings.reminderTime}
             onPress={() => {
-              // Would open time picker
               Alert.alert(
                 "Feature Coming Soon",
                 "Time picker will be available in the next update.",
               );
+              // When you implement time picker:
+              // updateSetting("reminderTime", newTimeString); // "HH:mm"
             }}
           />
         )}
       </View>
 
-      {/* Audio Section */}
+      {/* Audio & Playback */}
       <View className="bg-white px-6 py-4 mb-4">
         <Text className="text-lg font-bold text-text mb-2">
           Audio & Playback
@@ -235,7 +284,7 @@ export default function SettingsScreen() {
           rightElement={
             <Switch
               value={settings.soundEnabled}
-              onValueChange={(value) => updateSetting("soundEnabled", value)}
+              onValueChange={(v) => updateSetting("soundEnabled", v)}
               trackColor={{ false: "#D1D5DB", true: "#A5B4FC" }}
               thumbColor={settings.soundEnabled ? "#4F46E5" : "#F3F4F6"}
             />
@@ -248,9 +297,7 @@ export default function SettingsScreen() {
           rightElement={
             <Switch
               value={settings.vibrationEnabled}
-              onValueChange={(value) =>
-                updateSetting("vibrationEnabled", value)
-              }
+              onValueChange={(v) => updateSetting("vibrationEnabled", v)}
               trackColor={{ false: "#D1D5DB", true: "#A5B4FC" }}
               thumbColor={settings.vibrationEnabled ? "#4F46E5" : "#F3F4F6"}
             />
@@ -263,7 +310,7 @@ export default function SettingsScreen() {
           rightElement={
             <Switch
               value={settings.autoPlayNext}
-              onValueChange={(value) => updateSetting("autoPlayNext", value)}
+              onValueChange={(v) => updateSetting("autoPlayNext", v)}
               trackColor={{ false: "#D1D5DB", true: "#A5B4FC" }}
               thumbColor={settings.autoPlayNext ? "#4F46E5" : "#F3F4F6"}
             />
@@ -271,55 +318,71 @@ export default function SettingsScreen() {
         />
       </View>
 
-      {/* Appearance Section */}
-      <View className="bg-white px-6 py-4 mb-4">
-        <Text className="text-lg font-bold text-text mb-2">Appearance</Text>
+      {/* Appearance */}
+      <View style={{ backgroundColor: colors.card }} className="px-6 py-4 mb-4">
+        <Text className="text-lg font-bold mb-2" style={{ color: colors.text }}>
+          Appearance
+        </Text>
 
-        <SettingRow
-          icon="moon-outline"
-          label="Dark Mode"
-          rightElement={
-            <Switch
-              value={settings.darkModeEnabled}
-              onValueChange={(value) => updateSetting("darkModeEnabled", value)}
-              trackColor={{ false: "#D1D5DB", true: "#A5B4FC" }}
-              thumbColor={settings.darkModeEnabled ? "#4F46E5" : "#F3F4F6"}
-            />
-          }
-        />
+        <View className="py-4">
+          <Text className="text-base mb-3" style={{ color: colors.text }}>
+            Theme
+          </Text>
+          <View className="flex-row gap-3">
+            {(["light", "dark", "auto"] as const).map((t) => (
+              <TouchableOpacity
+                key={t}
+                className="flex-1 py-3 rounded-xl border-2"
+                style={{
+                  borderColor: theme === t ? colors.primary : colors.border,
+                  backgroundColor:
+                    theme === t ? `${colors.primary}10` : colors.surface,
+                }}
+                onPress={() => setTheme(t)}
+              >
+                <Text
+                  className="text-center font-medium"
+                  style={{ color: colors.text }}
+                >
+                  {t === "light"
+                    ? "☀️ Light"
+                    : t === "dark"
+                      ? "🌙 Dark"
+                      : "⚙️ Auto"}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
       </View>
 
-      {/* About Section */}
+      {/* About */}
       <View className="bg-white px-6 py-4 mb-4">
         <Text className="text-lg font-bold text-text mb-2">About</Text>
-
         <SettingRow
           icon="information-circle-outline"
           label="App Version"
           value="1.0.0"
         />
-
         <SettingRow
           icon="document-text-outline"
           label="Privacy Policy"
           onPress={() =>
-            Alert.alert("Privacy Policy", "Privacy policy would open here.")
+            Alert.alert("Privacy Policy", "Content would open here.")
           }
         />
-
         <SettingRow
           icon="shield-checkmark-outline"
           label="Terms of Service"
           onPress={() =>
-            Alert.alert("Terms of Service", "Terms would open here.")
+            Alert.alert("Terms of Service", "Content would open here.")
           }
         />
       </View>
 
-      {/* Data Section */}
+      {/* Data */}
       <View className="bg-white px-6 py-4 mb-4">
         <Text className="text-lg font-bold text-text mb-2">Data</Text>
-
         <TouchableOpacity
           className="flex-row items-center justify-between py-4"
           onPress={handleResetProgress}
