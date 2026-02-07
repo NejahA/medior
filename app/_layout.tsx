@@ -1,5 +1,7 @@
 import { Stack } from "expo-router";
 import { useEffect } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import "../global.css";
 import { ThemeProvider } from "./(tabs)/contexts/ThemeContext";
 import { preloadAllAudio } from "./utils/preloadAudio";
 
@@ -12,20 +14,16 @@ import { preloadAllAudio } from "./utils/preloadAudio";
 /*******  3a75cbe7-0460-4da1-b90b-54f84a2a1d0d  *******/ export default function RootLayout() {
   useEffect(() => {
     preloadAllAudio();
-
-    // Request notification permission and schedule daily reminder
-    // registerForPushNotificationsAsync().then((token) => {
-    //   if (token) {
-    //     scheduleDailyReminder(8, 0); // 8:00 AM – change as desired
-    //   }
-    // });
+    // NavigationBar calls removed because edgeToEdgeEnabled is true in app.json
   }, []);
 
   return (
-    <ThemeProvider>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-      </Stack>
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+        </Stack>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }

@@ -6,6 +6,6 @@ module.exports = function (api) {
       "nativewind/babel",
     ],
     // If you later use Reanimated animations, add the plugin here (last in array):
-    // plugins: ['react-native-reanimated/plugin'],
+    plugins: ['react-native-reanimated/plugin'],
   };
 };

@@ -1,30 +1,29 @@
-import { View, Text, ScrollView, Dimensions } from "react-native";
-import { useState, useCallback } from "react";
-import { useFocusEffect } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { getProgress, getAllSessionProgress } from "../utils/progressStorage";
-// import { getMoodStats } from "../utils/moodTracker";
-// import { getAchievementStats } from "../utils/achievements";
-import { getMoodStats } from "../utils/moodtracker";
-
-
-const SCREEN_WIDTH = Dimensions.get("window").width;
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { getAchievementStats } from '../utils/achievements';
+import { getMoodStats } from '../utils/moodtracker';
+import { getAllSessionProgress, getProgress } from '../utils/progressStorage';
+import { useTheme } from "./contexts/ThemeContext";
 
 export default function StatsScreen() {
+  const { colors } = useTheme();
+
   const [stats, setStats] = useState({
     streak: 0,
     totalMinutes: 0,
     totalHours: 0,
     completedSessions: 0,
     averageSessionLength: 0,
-    longestStreak: 0,
     daysActive: 0,
   });
 
   const [moodStats, setMoodStats] = useState({
     totalEntries: 0,
     averageMood: 0,
-    recentTrend: null as "improving" | "declining" | "stable" | null,
+    recentTrend: null as 'improving' | 'declining' | 'stable' | null,
   });
 
   const [achievementStats, setAchievementStats] = useState({
@@ -38,24 +37,21 @@ export default function StatsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadAllStats();
-    }, []),
+    }, [])
   );
 
   const loadAllStats = async () => {
-    // Load meditation stats
     const progress = await getProgress();
     const sessions = await getAllSessionProgress();
 
     const completed = sessions.filter(
-      (s) => s.duration > 0 && s.position / s.duration >= 0.9,
+      s => s.duration > 0 && s.position / s.duration >= 0.9
     ).length;
 
     const totalMinutes = progress.totalMinutes;
-    const averageLength = completed > 0 ? totalMinutes / completed : 0;
 
-    // Calculate days active (unique dates from sessions)
     const uniqueDates = new Set(
-      sessions.map((s) => new Date(s.lastPlayed).toISOString().split("T")[0]),
+      sessions.map(s => new Date(s.lastPlayed).toISOString().split('T')[0])
     );
 
     setStats({
@@ -63,29 +59,25 @@ export default function StatsScreen() {
       totalMinutes,
       totalHours: Math.floor(totalMinutes / 60),
       completedSessions: completed,
-      averageSessionLength: averageLength,
-      longestStreak: progress.streak, // Would need to track this separately
+      averageSessionLength: completed > 0 ? totalMinutes / completed : 0,
       daysActive: uniqueDates.size,
     });
 
-    // Load weekly data (last 7 days)
+    // Weekly
     const today = new Date();
     const weekly = new Array(7).fill(0);
-
     for (let i = 0; i < 7; i++) {
       const date = new Date(today);
       date.setDate(date.getDate() - (6 - i));
-      const dateStr = date.toISOString().split("T")[0];
-
-      const dayMinutes = sessions
-        .filter((s) => s.lastPlayed.split("T")[0] === dateStr)
-        .reduce((sum, s) => sum + s.position / 60, 0);
-
-      weekly[i] = Math.floor(dayMinutes);
+      const dateStr = date.toISOString().split('T')[0];
+      weekly[i] = Math.floor(
+        sessions
+          .filter(s => s.lastPlayed.split('T')[0] === dateStr)
+          .reduce((sum, s) => sum + s.position / 60, 0)
+      );
     }
     setWeeklyData(weekly);
 
-    // Load mood stats
     const mood = await getMoodStats();
     setMoodStats({
       totalEntries: mood.totalEntries,
@@ -93,274 +85,235 @@ export default function StatsScreen() {
       recentTrend: mood.recentTrend,
     });
 
-    // Load achievement stats
-    const achievements = await getAchievementStats();
-    setAchievementStats(achievements);
+    setAchievementStats(await getAchievementStats());
   };
 
   const getDayLabel = (index: number) => {
-    const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const today = new Date();
-    const date = new Date(today);
+    const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const date = new Date();
     date.setDate(date.getDate() - (6 - index));
     return days[date.getDay()];
   };
 
-  const maxWeeklyMinutes = Math.max(...weeklyData, 1);
+  const maxWeekly = Math.max(...weeklyData, 1);
+
+  const MetricCard = ({
+    icon,
+    iconColor,
+    value,
+    label,
+    sub,
+  }: {
+    icon: string;
+    iconColor: string;
+    value: string;
+    label: string;
+    sub: string;
+  }) => (
+    <View
+      className="rounded-3xl p-5 mb-4 bg-card-light dark:bg-card-dark border border-gray-100 dark:border-gray-800 shadow-sm"
+      style={{
+        width: '48%',
+      }}
+    >
+      <View className="w-10 h-10 rounded-full items-center justify-center mb-3" style={{ backgroundColor: iconColor + '15' }}>
+        <Ionicons name={icon as any} size={20} color={iconColor} />
+      </View>
+      <Text className="text-3xl font-bold text-text-primary dark:text-gray-100">
+        {value}
+      </Text>
+      <Text className="text-xs font-bold uppercase tracking-wider text-text-secondary mt-1">
+        {label}
+      </Text>
+      <Text className="text-xs text-text-secondary mt-2 opacity-70">
+        {sub}
+      </Text>
+    </View>
+  );
 
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentContainerStyle={{ paddingBottom: 100 }}
-    >
-      {/* Header */}
-      <View className="bg-primary pt-16 pb-8 px-6">
-        <Text className="text-white text-3xl font-bold mb-2">Your Journey</Text>
-        <Text className="text-white text-base opacity-90">
-          Track your meditation progress
-        </Text>
-      </View>
-
-      {/* Main Stats Cards */}
-      <View className="px-6 py-6">
-        <View className="flex-row flex-wrap justify-between">
-          {/* Total Time */}
-          <View className="bg-white rounded-2xl p-5 mb-4 w-[48%] shadow-sm">
-            <Ionicons name="time" size={32} color="#8B5CF6" />
-            <Text className="text-4xl font-bold text-text mt-3">
-              {stats.totalHours}h
-            </Text>
-            <Text className="text-sm text-text opacity-70 mt-1">
-              Total Time
-            </Text>
-            <Text className="text-xs text-text opacity-50 mt-1">
-              {stats.totalMinutes} minutes
-            </Text>
+    <View className="flex-1 bg-background-light dark:bg-background-dark">
+      <SafeAreaView edges={['top']} className="flex-1">
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ paddingBottom: 100 }}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Header */}
+          <View className="px-6 py-8">
+            <Text className="text-3xl font-bold text-text-primary dark:text-gray-50 mb-1">Your Journey</Text>
+            <Text className="text-base text-text-secondary">Track your meditation progress</Text>
           </View>
 
-          {/* Current Streak */}
-          <View className="bg-white rounded-2xl p-5 mb-4 w-[48%] shadow-sm">
-            <Ionicons name="flame" size={32} color="#F59E0B" />
-            <Text className="text-4xl font-bold text-text mt-3">
-              {stats.streak}
-            </Text>
-            <Text className="text-sm text-text opacity-70 mt-1">
-              Day Streak
-            </Text>
-            <Text className="text-xs text-text opacity-50 mt-1">
-              Keep it going! 🔥
-            </Text>
+          {/* Metric grid */}
+          <View className="px-6 pb-2">
+            <View className="flex-row flex-wrap justify-between">
+              <MetricCard
+                icon="time"
+                iconColor={colors.achievementTime}
+                value={`${stats.totalHours}`}
+                label="Hours"
+                sub={`${stats.totalMinutes} minutes total`}
+              />
+              <MetricCard
+                icon="flame"
+                iconColor={colors.achievementStreak}
+                value={`${stats.streak}`}
+                label="Days Streak"
+                sub="Keep it going! 🔥"
+              />
+              <MetricCard
+                icon="checkmark-circle"
+                iconColor={colors.success}
+                value={`${stats.completedSessions}`}
+                label="Sessions"
+                sub="Completed perfectly"
+              />
+              <MetricCard
+                icon="calendar"
+                iconColor={colors.info}
+                value={`${stats.daysActive}`}
+                label="Days Active"
+                sub="Unique visiting days"
+              />
+            </View>
           </View>
 
-          {/* Sessions Completed */}
-          <View className="bg-white rounded-2xl p-5 mb-4 w-[48%] shadow-sm">
-            <Ionicons name="checkmark-circle" size={32} color="#10B981" />
-            <Text className="text-4xl font-bold text-text mt-3">
-              {stats.completedSessions}
-            </Text>
-            <Text className="text-sm text-text opacity-70 mt-1">Sessions</Text>
-            <Text className="text-xs text-text opacity-50 mt-1">Completed</Text>
-          </View>
+          {/* Weekly bar chart */}
+          <View className="px-6 pb-6">
+            <View className="rounded-3xl p-6 bg-card-light dark:bg-card-dark border border-gray-100 dark:border-gray-800 shadow-sm">
+              <View className="flex-row items-center justify-between mb-6">
+                <Text className="text-lg font-bold text-text-primary dark:text-gray-100">
+                  Activity
+                </Text>
+                <Text className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Last 7 Days</Text>
+              </View>
 
-          {/* Days Active */}
-          <View className="bg-white rounded-2xl p-5 mb-4 w-[48%] shadow-sm">
-            <Ionicons name="calendar" size={32} color="#06B6D4" />
-            <Text className="text-4xl font-bold text-text mt-3">
-              {stats.daysActive}
-            </Text>
-            <Text className="text-sm text-text opacity-70 mt-1">
-              Days Active
-            </Text>
-            <Text className="text-xs text-text opacity-50 mt-1">
-              Unique days
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Weekly Activity Chart */}
-      <View className="px-6 pb-6">
-        <View className="bg-white rounded-2xl p-5 shadow-sm">
-          <Text className="text-lg font-bold text-text mb-4">Last 7 Days</Text>
-
-          <View className="flex-row items-end justify-between h-40">
-            {weeklyData.map((minutes, index) => {
-              const height = (minutes / maxWeeklyMinutes) * 100 || 5;
-              const isToday = index === 6;
-
-              return (
-                <View key={index} className="items-center flex-1">
-                  <View className="w-full items-center mb-2">
-                    {minutes > 0 && (
-                      <Text className="text-xs text-text opacity-70 mb-1">
-                        {minutes}m
+              <View className="flex-row items-end justify-between" style={{ height: 140 }}>
+                {weeklyData.map((minutes, i) => {
+                  const heightPct = Math.max((minutes / maxWeekly) * 100, minutes > 0 ? 8 : 4);
+                  const isToday = i === 6;
+                  return (
+                    <View key={i} className="items-center flex-1">
+                      <View className="w-full items-center justify-end" style={{ height: 110 }}>
+                        {minutes > 0 && (
+                          <Text className="text-[10px] mb-1 font-medium text-text-secondary">
+                            {minutes}
+                          </Text>
+                        )}
+                        <View
+                          className="w-8 rounded-xl"
+                          style={{
+                            height: `${heightPct}%`,
+                            backgroundColor: isToday ? colors.primary : colors.primaryLight,
+                            opacity: isToday ? 1 : 0.6,
+                            borderRadius: 6
+                          }}
+                        />
+                      </View>
+                      <Text
+                        className="text-xs mt-3 text-center"
+                        style={{
+                          color: isToday ? colors.primary : colors.textSecondary,
+                          fontWeight: isToday ? 'bold' : 'normal',
+                        }}
+                      >
+                        {getDayLabel(i)}
                       </Text>
-                    )}
-                    <View
-                      className="w-8 rounded-t-lg"
-                      style={{
-                        height: `${height}%`,
-                        backgroundColor: isToday ? "#4F46E5" : "#A5B4FC",
-                        minHeight: 8,
-                      }}
-                    />
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+
+          {/* Insights */}
+          <View className="px-6 pb-6">
+            <Text className="text-xl font-bold mb-4 px-2 text-text-primary dark:text-gray-100">
+              Insights
+            </Text>
+
+            {/* Average session */}
+            <View className="rounded-3xl p-4 mb-3 bg-card-light dark:bg-card-dark border border-gray-100 dark:border-gray-800 shadow-sm flex-row items-center">
+              <View className="w-12 h-12 rounded-2xl items-center justify-center mr-4" style={{ backgroundColor: colors.achievementTime + '15' }}>
+                <Ionicons name="trending-up" size={24} color={colors.achievementTime} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-base font-bold text-text-primary dark:text-gray-100">Average Session</Text>
+                <Text className="text-sm text-text-secondary mt-0.5">{Math.floor(stats.averageSessionLength)} minutes per session</Text>
+              </View>
+              <Text className="text-xl font-bold" style={{ color: colors.primary }}>{Math.floor(stats.averageSessionLength)}m</Text>
+            </View>
+
+            {/* Achievement progress */}
+            <View className="rounded-3xl p-5 mb-3 bg-card-light dark:bg-card-dark border border-gray-100 dark:border-gray-800 shadow-sm">
+              <View className="flex-row items-center justify-between mb-3">
+                <View className="flex-row items-center flex-1">
+                  <View className="w-12 h-12 rounded-2xl items-center justify-center mr-4" style={{ backgroundColor: colors.achievementStreak + '15' }}>
+                    <Ionicons name="trophy" size={24} color={colors.achievementStreak} />
                   </View>
-                  <Text
-                    className={`text-xs mt-2 ${
-                      isToday
-                        ? "text-primary font-bold"
-                        : "text-text opacity-50"
-                    }`}
-                  >
-                    {getDayLabel(index)}
-                  </Text>
+                  <View className="flex-1">
+                    <Text className="text-base font-bold text-text-primary dark:text-gray-100">Achievements</Text>
+                    <Text className="text-sm text-text-secondary mt-0.5">{achievementStats.unlocked} of {achievementStats.total} unlocked</Text>
+                  </View>
                 </View>
-              );
-            })}
-          </View>
-        </View>
-      </View>
-
-      {/* Additional Stats */}
-      <View className="px-6 pb-6">
-        <Text className="text-xl font-bold text-text mb-4">Insights</Text>
-
-        {/* Average Session */}
-        <View className="bg-white rounded-2xl p-5 mb-3 shadow-sm">
-          <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center flex-1">
-              <View className="w-12 h-12 bg-purple-100 rounded-full items-center justify-center">
-                <Ionicons name="trending-up" size={24} color="#8B5CF6" />
+                <Text className="text-xl font-bold" style={{ color: colors.primary }}>{achievementStats.percentage}%</Text>
               </View>
-              <View className="ml-4 flex-1">
-                <Text className="text-base font-semibold text-text">
-                  Average Session
-                </Text>
-                <Text className="text-sm text-text opacity-70">
-                  {Math.floor(stats.averageSessionLength)} minutes per session
-                </Text>
+              <View className="w-full h-2 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+                <View
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${achievementStats.percentage}%`,
+                    backgroundColor: colors.achievementStreak,
+                  }}
+                />
               </View>
             </View>
-            <Text className="text-2xl font-bold text-primary">
-              {Math.floor(stats.averageSessionLength)}m
-            </Text>
-          </View>
-        </View>
 
-        {/* Achievement Progress */}
-        <View className="bg-white rounded-2xl p-5 mb-3 shadow-sm">
-          <View className="flex-row items-center justify-between mb-3">
-            <View className="flex-row items-center flex-1">
-              <View className="w-12 h-12 bg-yellow-100 rounded-full items-center justify-center">
-                <Ionicons name="trophy" size={24} color="#F59E0B" />
-              </View>
-              <View className="ml-4 flex-1">
-                <Text className="text-base font-semibold text-text">
-                  Achievements
-                </Text>
-                <Text className="text-sm text-text opacity-70">
-                  {achievementStats.unlocked} of {achievementStats.total}{" "}
-                  unlocked
-                </Text>
-              </View>
-            </View>
-            <Text className="text-2xl font-bold text-primary">
-              {achievementStats.percentage}%
-            </Text>
-          </View>
-
-          {/* Progress bar */}
-          <View className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-            <View
-              className="h-full bg-yellow-400 rounded-full"
-              style={{ width: `${achievementStats.percentage}%` }}
-            />
-          </View>
-        </View>
-
-        {/* Mood Trend */}
-        {moodStats.totalEntries > 0 && (
-          <View className="bg-white rounded-2xl p-5 shadow-sm">
-            <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center flex-1">
-                <View className="w-12 h-12 bg-pink-100 rounded-full items-center justify-center">
-                  <Ionicons name="happy" size={24} color="#EC4899" />
+            {/* Mood trend */}
+            {moodStats.totalEntries > 0 && (
+              <View className="rounded-3xl p-4 mb-3 bg-card-light dark:bg-card-dark border border-gray-100 dark:border-gray-800 shadow-sm flex-row items-center">
+                <View className="w-12 h-12 rounded-2xl items-center justify-center mr-4" style={{ backgroundColor: colors.achievementSpecial + '15' }}>
+                  <Ionicons name="happy" size={24} color={colors.achievementSpecial} />
                 </View>
-                <View className="ml-4 flex-1">
-                  <Text className="text-base font-semibold text-text">
-                    Mood Trend
-                  </Text>
-                  <Text className="text-sm text-text opacity-70">
-                    {moodStats.totalEntries} entries logged
-                  </Text>
+                <View className="flex-1">
+                  <Text className="text-base font-bold text-text-primary dark:text-gray-100">Mood Trend</Text>
+                  <Text className="text-sm text-text-secondary mt-0.5">{moodStats.totalEntries} entries logged</Text>
                 </View>
-              </View>
-              {moodStats.recentTrend && (
-                <View className="flex-row items-center">
-                  <Ionicons
-                    name={
-                      moodStats.recentTrend === "improving"
-                        ? "trending-up"
-                        : moodStats.recentTrend === "declining"
-                          ? "trending-down"
-                          : "remove"
-                    }
-                    size={20}
-                    color={
-                      moodStats.recentTrend === "improving"
-                        ? "#10B981"
-                        : moodStats.recentTrend === "declining"
-                          ? "#EF4444"
-                          : "#6B7280"
-                    }
-                  />
-                  <Text
-                    className="ml-1 text-sm font-medium"
-                    style={{
-                      color:
-                        moodStats.recentTrend === "improving"
-                          ? "#10B981"
-                          : moodStats.recentTrend === "declining"
-                            ? "#EF4444"
-                            : "#6B7280",
-                    }}
-                  >
-                    {moodStats.recentTrend === "improving"
-                      ? "Improving"
-                      : moodStats.recentTrend === "declining"
-                        ? "Declining"
-                        : "Stable"}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-        )}
-      </View>
 
-      {/* Milestone Message */}
-      <View className="px-6 pb-6">
-        <View className="bg-gradient-to-r from-purple-100 to-blue-100 rounded-2xl p-5 border border-purple-200">
-          <View className="flex-row items-start">
-            <Ionicons
-              name="star"
-              size={24}
-              color="#8B5CF6"
-              style={{ marginTop: 2 }}
-            />
-            <View className="ml-3 flex-1">
-              <Text className="text-text font-semibold text-base mb-1">
-                Keep Going! 🌟
-              </Text>
-              <Text className="text-text opacity-80 text-sm leading-relaxed">
-                {stats.streak > 0
-                  ? `You're on a ${stats.streak}-day streak! Don't break the chain.`
-                  : "Start your meditation journey today and build a lasting habit."}
-              </Text>
-            </View>
+                {moodStats.recentTrend && (
+                  <View className="flex-row items-center bg-gray-50 dark:bg-gray-800 px-3 py-1.5 rounded-xl">
+                    <Ionicons
+                      name={
+                        moodStats.recentTrend === 'improving' ? 'trending-up' : moodStats.recentTrend === 'declining' ? 'trending-down' : 'remove'
+                      }
+                      size={16}
+                      color={
+                        moodStats.recentTrend === 'improving' ? colors.success : moodStats.recentTrend === 'declining' ? colors.error : colors.textSecondary
+                      }
+                    />
+                    <Text
+                      className="ml-1 text-xs font-bold"
+                      style={{
+                        color: moodStats.recentTrend === 'improving' ? colors.success : moodStats.recentTrend === 'declining' ? colors.error : colors.textSecondary,
+                      }}
+                    >
+                      {moodStats.recentTrend === 'improving' ? 'Up' : moodStats.recentTrend === 'declining' ? 'Down' : 'Flat'}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
           </View>
-        </View>
-      </View>
-    </ScrollView>
+
+          {/* Milestone text */}
+          <Text className="text-center text-xs text-text-secondary/60 pb-8 px-10">
+            {stats.streak > 0
+              ? `You're on a ${stats.streak}-day streak! Keep consistency to build a lasting habit.`
+              : 'Consistency is key. Start your streak today!'}
+          </Text>
+        </ScrollView>
+      </SafeAreaView>
+    </View>
   );
 }

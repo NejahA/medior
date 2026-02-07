@@ -1,18 +1,16 @@
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  Dimensions,
-} from "react-native";
-import { useState, useEffect } from "react";
-import { useFocusEffect } from "expo-router";
-import { useCallback } from "react";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import {
+  Dimensions,
+  ScrollView,
+  Text,
+  View
+} from "react-native";
 import { useTheme } from "../(tabs)/contexts/ThemeContext";
-import { getProgress, getAllSessionProgress } from "../utils/progressStorage";
 import { getAchievements } from "../utils/achievements";
 import { getMoodEntries } from "../utils/moodtracker";
+import { getAllSessionProgress, getProgress } from "../utils/progressStorage";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 
@@ -207,7 +205,7 @@ export default function AdvancedAnalyticsScreen() {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 100 }}>
+      <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 180 }} showsVerticalScrollIndicator={false}>
         {/* Key Metrics Grid */}
         <View className="flex-row flex-wrap justify-between mb-6">
           {[

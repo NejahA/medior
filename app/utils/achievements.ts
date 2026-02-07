@@ -18,9 +18,13 @@ export interface Achievement {
   id: string;
   title: string;
   description: string;
-  icon?: string; // Ionicons name or emoji
+  icon: string; // Ionicons name
   unlockedAt?: string; // ISO timestamp when unlocked
   condition: (params: AchievementCheckParams) => boolean;
+  category: 'streak' | 'time' | 'sessions' | 'special';
+  requirement: number;
+  progress?: number;
+
 }
 
 interface AchievementCheckParams {
@@ -31,6 +35,7 @@ interface AchievementCheckParams {
   sessionCompleted: boolean; // true if session was fully/near-fully completed
   isEarlyMorning: boolean;
   isLateNight: boolean;
+  sessionCounts: Record<string, number>;
 }
 
 // ────────────────────────────────────────────────────────────────
@@ -44,6 +49,8 @@ const achievements: Achievement[] = [
     title: "First Steps",
     description: "Complete your very first meditation session",
     icon: "leaf-outline",
+    category: "sessions",
+    requirement: 1,
     condition: ({ sessionCompleted }) => sessionCompleted,
   },
   {
@@ -51,6 +58,8 @@ const achievements: Achievement[] = [
     title: "Five-Minute Calm",
     description: "Accumulate 5 minutes of meditation",
     icon: "time-outline",
+    category: "time",
+    requirement: 5,
     condition: ({ totalMinutes }) => totalMinutes >= 5,
   },
   {
@@ -58,6 +67,8 @@ const achievements: Achievement[] = [
     title: "Half-Hour Harmony",
     description: "Reach 30 minutes of total meditation time",
     icon: "hourglass-outline",
+    category: "time",
+    requirement: 30,
     condition: ({ totalMinutes }) => totalMinutes >= 30,
   },
   {
@@ -65,6 +76,8 @@ const achievements: Achievement[] = [
     title: "Hour of Peace",
     description: "Reach 60 minutes of total meditation time",
     icon: "sparkles-outline",
+    category: "time",
+    requirement: 60,
     condition: ({ totalMinutes }) => totalMinutes >= 60,
   },
 
@@ -74,6 +87,8 @@ const achievements: Achievement[] = [
     title: "3-Day Streak",
     description: "Meditate 3 days in a row",
     icon: "flame-outline",
+    category: "streak",
+    requirement: 3,
     condition: ({ streak }) => streak >= 3,
   },
   {
@@ -81,6 +96,8 @@ const achievements: Achievement[] = [
     title: "Week of Mindfulness",
     description: "Meditate 7 days in a row",
     icon: "trophy-outline",
+    category: "streak",
+    requirement: 7,
     condition: ({ streak }) => streak >= 7,
   },
 
@@ -89,7 +106,9 @@ const achievements: Achievement[] = [
     id: "early_bird",
     title: "Early Bird",
     description: "Meditate before 7 AM",
-    icon: "sunrise-outline",
+    icon: "sunny-outline",
+    category: "special",
+    requirement: 1,
     condition: ({ isEarlyMorning, sessionCompleted }) =>
       isEarlyMorning && sessionCompleted,
   },
@@ -98,6 +117,8 @@ const achievements: Achievement[] = [
     title: "Night Owl",
     description: "Meditate after 10 PM",
     icon: "moon-outline",
+    category: "special",
+    requirement: 1,
     condition: ({ isLateNight, sessionCompleted }) =>
       isLateNight && sessionCompleted,
   },
@@ -108,20 +129,24 @@ const achievements: Achievement[] = [
     title: "Forest Whisperer",
     description: 'Complete "Whispers of the Serene Forest" 3 times',
     icon: "leaf",
-    condition: ({ sessionKey, sessionCompleted }) =>
+    category: "sessions",
+    requirement: 3,
+    condition: ({ sessionKey, sessionCompleted, sessionCounts }) =>
       sessionKey === "sereneForest" &&
       sessionCompleted &&
-      getSessionCount("sereneForest") >= 3,
+      (sessionCounts["sereneForest"] || 0) >= 3,
   },
   {
     id: "moonlight_meditator_3",
     title: "Moonlight Meditator",
     description: 'Complete "Whispers Beneath the Moonlight" 3 times',
     icon: "moon",
-    condition: ({ sessionKey, sessionCompleted }) =>
+    category: "sessions",
+    requirement: 3,
+    condition: ({ sessionKey, sessionCompleted, sessionCounts }) =>
       sessionKey === "moonlight" &&
       sessionCompleted &&
-      getSessionCount("moonlight") >= 3,
+      (sessionCounts["moonlight"] || 0) >= 3,
   },
 ];
 
@@ -143,10 +168,9 @@ async function getSessionCount(sessionKey: string): Promise<number> {
 async function incrementSessionCount(sessionKey: string) {
   try {
     const counts = await getSessionCount(sessionKey);
+    const json = await AsyncStorage.getItem(SESSION_COUNTS_KEY);
     const newCounts = {
-      ...((await AsyncStorage.getItem(SESSION_COUNTS_KEY))
-        ? JSON.parse(await AsyncStorage.getItem(SESSION_COUNTS_KEY)!)
-        : {}),
+      ...(json ? JSON.parse(json) : {}),
       [sessionKey]: counts + 1,
     };
     await AsyncStorage.setItem(SESSION_COUNTS_KEY, JSON.stringify(newCounts));
@@ -159,19 +183,27 @@ async function incrementSessionCount(sessionKey: string) {
 // Core Functions
 // ────────────────────────────────────────────────────────────────
 
-async function getUnlockedAchievements(): Promise<string[]> {
+async function getUnlockedAchievements(): Promise<{ id: string; unlockedAt: string }[]> {
   try {
     const json = await AsyncStorage.getItem(ACHIEVEMENTS_KEY);
-    return json ? JSON.parse(json) : [];
+    if (!json) return [];
+    const parsed = JSON.parse(json);
+    // Migration: handle old string[] format
+    return parsed.map((item: any) => {
+      if (typeof item === "string") {
+        return { id: item, unlockedAt: new Date().toISOString() };
+      }
+      return item;
+    });
   } catch (e) {
     console.error("Error reading achievements:", e);
     return [];
   }
 }
 
-async function saveUnlockedAchievements(ids: string[]) {
+async function saveUnlockedAchievements(data: { id: string; unlockedAt: string }[]) {
   try {
-    await AsyncStorage.setItem(ACHIEVEMENTS_KEY, JSON.stringify(ids));
+    await AsyncStorage.setItem(ACHIEVEMENTS_KEY, JSON.stringify(data));
   } catch (e) {
     console.error("Error saving achievements:", e);
   }
@@ -187,6 +219,7 @@ export async function checkAndUnlockAchievements(
 ) {
   const progress = await getProgress();
   const unlocked = await getUnlockedAchievements();
+  const unlockedIds = unlocked.map((u) => u.id);
 
   const now = new Date();
   const hour = now.getHours();
@@ -196,13 +229,19 @@ export async function checkAndUnlockAchievements(
 
   const newlyUnlocked: Achievement[] = [];
 
+  // Fetch all counts once
+  const allCountsJson = await AsyncStorage.getItem(SESSION_COUNTS_KEY);
+  const sessionCounts = allCountsJson ? JSON.parse(allCountsJson) : {};
+
   // Increment session-specific count only if meaningful
   if (sessionCompleted && sessionKey) {
     await incrementSessionCount(sessionKey);
+    // update local counts for the check
+    sessionCounts[sessionKey] = (sessionCounts[sessionKey] || 0) + 1;
   }
 
   for (const ach of achievements) {
-    if (unlocked.includes(ach.id)) continue;
+    if (unlockedIds.includes(ach.id)) continue;
 
     const params = {
       totalMinutes: progress.totalMinutes,
@@ -212,14 +251,19 @@ export async function checkAndUnlockAchievements(
       sessionCompleted,
       isEarlyMorning,
       isLateNight,
+      sessionCounts,
     };
 
     if (ach.condition(params)) {
+      const unlockData = {
+        id: ach.id,
+        unlockedAt: now.toISOString(),
+      };
       newlyUnlocked.push({
         ...ach,
-        unlockedAt: now.toISOString(),
+        unlockedAt: unlockData.unlockedAt,
       });
-      unlocked.push(ach.id);
+      unlocked.push(unlockData);
     }
   }
 
@@ -229,7 +273,6 @@ export async function checkAndUnlockAchievements(
       "New achievements unlocked:",
       newlyUnlocked.map((a) => a.title),
     );
-    // You can return newlyUnlocked to show toast/UI later
   }
 
   return newlyUnlocked;
@@ -248,4 +291,35 @@ export async function getAchievementStats() {
     total,
     percentage: total > 0 ? Math.round((unlocked.length / total) * 100) : 0,
   };
+}
+
+export async function getAchievements(): Promise<(Achievement & { unlocked: boolean })[]> {
+  const unlocked = await getUnlockedAchievements();
+  const progress = await getProgress();
+
+  return achievements.map((a) => {
+    const unlockInfo = unlocked.find((u) => u.id === a.id);
+    const isUnlocked = !!unlockInfo;
+
+    // Calculate progress based on category
+    let currentProgress = 0;
+    if (a.category === "time") {
+      currentProgress = progress.totalMinutes;
+    } else if (a.category === "streak") {
+      currentProgress = progress.streak;
+    } else if (a.category === "sessions") {
+      // For sessions category, it depends on the specific achievement
+      // If it's the first session, it's 1 if total sessions > 0
+      if (a.id === "first_session") {
+        currentProgress = progress.totalMinutes > 0 ? 1 : 0;
+      }
+    }
+
+    return {
+      ...a,
+      unlocked: isUnlocked,
+      unlockedAt: unlockInfo?.unlockedAt,
+      progress: isUnlocked ? a.requirement : currentProgress,
+    };
+  });
 }

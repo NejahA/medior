@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "medior",
-    "slug": "medior",
+    "name": "medieur",
+    "slug": "medieur",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -16,19 +16,26 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "UIBackgroundModes": ["audio", "remote-notification"]
+        "UIBackgroundModes": [
+          "audio",
+          "remote-notification"
+        ]
       },
-      "plugins": [["expo-av"]]
+      "plugins": [
+        [
+          "expo-av"
+        ]
+      ]
     },
     "android": {
-      
       "useNextNotificationsApi": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.x7oumani.medieur"
     },
     "web": {
       "bundler": "metro",
@@ -42,8 +49,8 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#4F46E5",
-          "sounds": ["./assets/notification-sound.wav"]
+          "color": "#4F46E5"
+
         }
       ]
     ],

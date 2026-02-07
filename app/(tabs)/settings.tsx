@@ -1,28 +1,18 @@
-import { Ionicons } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import {
-  Alert,
-  ScrollView,
-  Switch,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { exportAllData, getDataSummary, importData } from '../utils/dataExport';
+import { clearMoodEntries } from '../utils/moodtracker';
+import { useTheme } from "./contexts/ThemeContext";
 
-import { useTheme } from "../(tabs)/contexts/ThemeContext";
-import { clearMoodEntries } from "../utils/moodtracker";
-import {
-  registerForLocalNotificationsAsync,
-  syncNotificationsWithSettings,
-} from "../utils/notifications"; // ← updated import
-
-const SETTINGS_KEY = "@meditation_settings";
+const SETTINGS_KEY = '@meditation_settings';
 
 interface Settings {
   notificationsEnabled: boolean;
-  reminderTime: string; // "HH:mm"
+  reminderTime: string;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
   autoPlayNext: boolean;
@@ -30,379 +20,309 @@ interface Settings {
 
 const DEFAULT_SETTINGS: Settings = {
   notificationsEnabled: true,
-  reminderTime: "09:00",
+  reminderTime: '09:00',
   soundEnabled: true,
   vibrationEnabled: true,
   autoPlayNext: false,
 };
 
 export default function SettingsScreen() {
-  const router = useRouter();
-  const { theme, setTheme, colors } = useTheme();
+  const { colors, theme, setTheme } = useTheme();
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
-  const [stats, setStats] = useState({
-    totalMinutes: 0,
-    streak: 0,
-    sessions: 0,
-  });
+  const [stats, setStats] = useState({ totalMinutes: 0, streak: 0, sessions: 0 });
+  const [dataSummary, setDataSummary] = useState<Awaited<ReturnType<typeof getDataSummary>> | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       loadSettings();
       loadStats();
-      setupNotifications();
-    }, []),
+      getDataSummary().then(setDataSummary);
+    }, [])
   );
-
-  const setupNotifications = async () => {
-    const granted = await registerForLocalNotificationsAsync();
-    if (!granted) {
-      // Optional: show one-time alert explaining limited functionality
-      return;
-    }
-
-    // Sync current settings → schedule / cancel reminder as needed
-    syncNotificationsWithSettings(
-      settings.notificationsEnabled,
-      settings.reminderTime,
-    );
-  };
 
   const loadSettings = async () => {
     try {
       const saved = await AsyncStorage.getItem(SETTINGS_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setSettings(parsed);
-
-        // Immediately sync notifications when settings are loaded
-        await syncNotificationsWithSettings(
-          parsed.notificationsEnabled,
-          parsed.reminderTime,
-        );
-      } else {
-        // First time → apply default
-        await syncNotificationsWithSettings(
-          DEFAULT_SETTINGS.notificationsEnabled,
-          DEFAULT_SETTINGS.reminderTime,
-        );
-      }
-    } catch (error) {
-      console.error("Error loading settings:", error);
-    }
+      if (saved) setSettings(JSON.parse(saved));
+    } catch (e) { console.error(e); }
   };
 
   const loadStats = async () => {
     try {
       const [streakStr, totalStr] = await Promise.all([
-        AsyncStorage.getItem("@meditation_streak"),
-        AsyncStorage.getItem("@total_minutes"),
+        AsyncStorage.getItem('@meditation_streak'),
+        AsyncStorage.getItem('@total_minutes'),
       ]);
-
+      const allKeys = await AsyncStorage.getAllKeys();
       setStats({
-        streak: streakStr ? parseInt(streakStr, 10) : 0,
-        totalMinutes: totalStr ? parseInt(totalStr, 10) : 0,
-        sessions: 0, // calculate from session history if needed
+        streak: parseInt(streakStr || '0'),
+        totalMinutes: parseInt(totalStr || '0'),
+        sessions: allKeys.filter(k => k.startsWith('@session_progress_')).length,
       });
-    } catch (error) {
-      console.error("Error loading stats:", error);
-    }
+    } catch (e) { console.error(e); }
   };
 
-  const updateSetting = async <K extends keyof Settings>(
-    key: K,
-    value: Settings[K],
-  ) => {
-    try {
-      const updated = { ...settings, [key]: value };
-      setSettings(updated);
-      await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
-
-      // Handle notification changes
-      if (key === "notificationsEnabled" || key === "reminderTime") {
-        await syncNotificationsWithSettings(
-          updated.notificationsEnabled,
-          updated.reminderTime,
-        );
-      }
-    } catch (error) {
-      console.error("Error updating setting:", error);
-    }
+  const updateSetting = async (key: keyof Settings, value: any) => {
+    const updated = { ...settings, [key]: value };
+    setSettings(updated);
+    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
   };
 
   const handleResetProgress = () => {
     Alert.alert(
-      "Reset All Progress",
-      "Are you sure you want to reset all your meditation progress? This action cannot be undone.",
+      'Reset All Progress',
+      'This will permanently delete all meditation progress, achievements, and mood entries. Cannot be undone.',
       [
-        { text: "Cancel", style: "cancel" },
+        { text: 'Cancel', style: 'cancel' },
         {
-          text: "Reset",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await Promise.all([
-                AsyncStorage.removeItem("@meditation_streak"),
-                AsyncStorage.removeItem("@last_meditation_date"),
-                AsyncStorage.removeItem("@total_minutes"),
-                AsyncStorage.removeItem("@meditation_achievements"),
-                clearMoodEntries(),
-              ]);
-
-              Alert.alert("Success", "All progress has been reset.");
-              loadStats();
-            } catch (error) {
-              Alert.alert("Error", "Failed to reset progress.");
-            }
+          text: 'Reset', style: 'destructive',
+          handler: async () => {
+            const keys = await AsyncStorage.getAllKeys();
+            await AsyncStorage.multiRemove(
+              keys.filter(k =>
+                k.startsWith('@meditation_') || k.startsWith('@session_') ||
+                k.startsWith('@total_') || k.startsWith('@last_') ||
+                k === '@mood_entries'
+              )
+            );
+            await clearMoodEntries();
+            Alert.alert('Done', 'All progress has been reset.');
+            loadStats();
           },
         },
-      ],
+      ]
     );
   };
 
+  const handleExport = async () => {
+    const uri = await exportAllData();
+    if (!uri) Alert.alert('Error', 'Export failed. Please try again.');
+  };
+
+  const handleImport = async () => {
+    Alert.alert(
+      'Import Data',
+      'Importing will overwrite your current data with the backup. Continue?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Import',
+          handler: async () => {
+            const ok = await importData();
+            if (ok) {
+              Alert.alert('Success', 'Data imported successfully!');
+              loadStats();
+              getDataSummary().then(setDataSummary);
+            } else {
+              Alert.alert('Error', 'Import failed or was cancelled.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  // ── reusable row ─────────────────────────────────────────
   const SettingRow = ({
-    icon,
-    label,
-    value,
-    onPress,
-    rightElement,
+    icon, label, value, rightElement, onPress, isLast
   }: {
-    icon: string;
-    label: string;
-    value?: string;
-    onPress?: () => void;
-    rightElement?: React.ReactNode;
+    icon: string; label: string; value?: string;
+    rightElement?: React.ReactNode; onPress?: () => void;
+    isLast?: boolean;
   }) => (
     <TouchableOpacity
-      className="flex-row items-center justify-between py-4 border-b border-gray-100"
+      className={`flex-row items-center justify-between py-4 px-4 ${!isLast ? 'border-b border-gray-100 dark:border-gray-800' : ''}`}
       onPress={onPress}
-      disabled={!onPress}
+      disabled={!onPress && !rightElement}
+      activeOpacity={onPress ? 0.7 : 1}
     >
       <View className="flex-row items-center flex-1">
-        <Ionicons name={icon as any} size={24} color="#4F46E5" />
-        <Text className="text-text text-base ml-3 flex-1">{label}</Text>
+        <View className="w-8 h-8 rounded-full bg-primary/10 items-center justify-center mr-3">
+          <Ionicons name={icon as any} size={18} color={colors.primary} />
+        </View>
+        <Text className="text-base font-medium text-text-primary dark:text-gray-100">{label}</Text>
       </View>
-      {rightElement ||
-        (value && (
-          <View className="flex-row items-center">
-            <Text className="text-text opacity-50 mr-2">{value}</Text>
-            <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
-          </View>
-        ))}
+      {rightElement ?? (
+        <View className="flex-row items-center">
+          {value && <Text className="text-sm text-text-secondary mr-2">{value}</Text>}
+          {onPress && <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />}
+        </View>
+      )}
     </TouchableOpacity>
   );
 
+  // ── section wrapper ──────────────────────────────────────
+  const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+    <View className="mb-6">
+      <Text className="text-xs font-bold mb-3 px-4 uppercase tracking-wider text-text-secondary">{title}</Text>
+      <View className="bg-card-light dark:bg-card-dark rounded-2xl mx-4 shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
+        {children}
+      </View>
+    </View>
+  );
+
   return (
-    <ScrollView
-      className="flex-1"
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={{ paddingBottom: 100 }}
-    >
-      {/* Header */}
-      <View
-        style={{ backgroundColor: colors.primary }}
-        className="pt-16 pb-8 px-6"
-      >
-        <View className="flex-row items-center mb-2">
-          <TouchableOpacity className="mr-4" onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={28} color="white" />
-          </TouchableOpacity>
-          <Text className="text-white text-3xl font-bold">Settings</Text>
-        </View>
-      </View>
-
-      {/* Stats */}
-      <View className="bg-white px-6 py-6 mb-4">
-        <Text className="text-lg font-bold text-text mb-4">Your Stats</Text>
-        <View className="flex-row justify-between">
-          <View className="items-center flex-1">
-            <Text className="text-3xl font-bold text-primary mb-1">
-              {stats.streak}
-            </Text>
-            <Text className="text-sm text-text opacity-70">Day Streak</Text>
-          </View>
-          <View className="items-center flex-1 border-l border-r border-gray-200">
-            <Text className="text-3xl font-bold text-primary mb-1">
-              {Math.floor(stats.totalMinutes / 60)}h
-            </Text>
-            <Text className="text-sm text-text opacity-70">Total Time</Text>
-          </View>
-          <View className="items-center flex-1">
-            <Text className="text-3xl font-bold text-primary mb-1">
-              {stats.sessions}
-            </Text>
-            <Text className="text-sm text-text opacity-70">Sessions</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Notifications */}
-      <View className="bg-white px-6 py-4 mb-4">
-        <Text className="text-lg font-bold text-text mb-2">Notifications</Text>
-
-        <SettingRow
-          icon="notifications-outline"
-          label="Daily Reminders"
-          rightElement={
-            <Switch
-              value={settings.notificationsEnabled}
-              onValueChange={(value) =>
-                updateSetting("notificationsEnabled", value)
-              }
-              trackColor={{ false: "#D1D5DB", true: "#A5B4FC" }}
-              thumbColor={settings.notificationsEnabled ? "#4F46E5" : "#F3F4F6"}
-            />
-          }
-        />
-
-        {settings.notificationsEnabled && (
-          <SettingRow
-            icon="time-outline"
-            label="Reminder Time"
-            value={settings.reminderTime}
-            onPress={() => {
-              Alert.alert(
-                "Feature Coming Soon",
-                "Time picker will be available in the next update.",
-              );
-              // When you implement time picker:
-              // updateSetting("reminderTime", newTimeString); // "HH:mm"
-            }}
-          />
-        )}
-      </View>
-
-      {/* Audio & Playback */}
-      <View className="bg-white px-6 py-4 mb-4">
-        <Text className="text-lg font-bold text-text mb-2">
-          Audio & Playback
-        </Text>
-
-        <SettingRow
-          icon="volume-high-outline"
-          label="Sound Enabled"
-          rightElement={
-            <Switch
-              value={settings.soundEnabled}
-              onValueChange={(v) => updateSetting("soundEnabled", v)}
-              trackColor={{ false: "#D1D5DB", true: "#A5B4FC" }}
-              thumbColor={settings.soundEnabled ? "#4F46E5" : "#F3F4F6"}
-            />
-          }
-        />
-
-        <SettingRow
-          icon="phone-portrait-outline"
-          label="Vibration"
-          rightElement={
-            <Switch
-              value={settings.vibrationEnabled}
-              onValueChange={(v) => updateSetting("vibrationEnabled", v)}
-              trackColor={{ false: "#D1D5DB", true: "#A5B4FC" }}
-              thumbColor={settings.vibrationEnabled ? "#4F46E5" : "#F3F4F6"}
-            />
-          }
-        />
-
-        <SettingRow
-          icon="play-skip-forward-outline"
-          label="Auto-play Next"
-          rightElement={
-            <Switch
-              value={settings.autoPlayNext}
-              onValueChange={(v) => updateSetting("autoPlayNext", v)}
-              trackColor={{ false: "#D1D5DB", true: "#A5B4FC" }}
-              thumbColor={settings.autoPlayNext ? "#4F46E5" : "#F3F4F6"}
-            />
-          }
-        />
-      </View>
-
-      {/* Appearance */}
-      <View style={{ backgroundColor: colors.card }} className="px-6 py-4 mb-4">
-        <Text className="text-lg font-bold mb-2" style={{ color: colors.text }}>
-          Appearance
-        </Text>
-
-        <View className="py-4">
-          <Text className="text-base mb-3" style={{ color: colors.text }}>
-            Theme
-          </Text>
-          <View className="flex-row gap-3">
-            {(["light", "dark", "auto"] as const).map((t) => (
-              <TouchableOpacity
-                key={t}
-                className="flex-1 py-3 rounded-xl border-2"
-                style={{
-                  borderColor: theme === t ? colors.primary : colors.border,
-                  backgroundColor:
-                    theme === t ? `${colors.primary}10` : colors.surface,
-                }}
-                onPress={() => setTheme(t)}
-              >
-                <Text
-                  className="text-center font-medium"
-                  style={{ color: colors.text }}
-                >
-                  {t === "light"
-                    ? "☀️ Light"
-                    : t === "dark"
-                      ? "🌙 Dark"
-                      : "⚙️ Auto"}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      </View>
-
-      {/* About */}
-      <View className="bg-white px-6 py-4 mb-4">
-        <Text className="text-lg font-bold text-text mb-2">About</Text>
-        <SettingRow
-          icon="information-circle-outline"
-          label="App Version"
-          value="1.0.0"
-        />
-        <SettingRow
-          icon="document-text-outline"
-          label="Privacy Policy"
-          onPress={() =>
-            Alert.alert("Privacy Policy", "Content would open here.")
-          }
-        />
-        <SettingRow
-          icon="shield-checkmark-outline"
-          label="Terms of Service"
-          onPress={() =>
-            Alert.alert("Terms of Service", "Content would open here.")
-          }
-        />
-      </View>
-
-      {/* Data */}
-      <View className="bg-white px-6 py-4 mb-4">
-        <Text className="text-lg font-bold text-text mb-2">Data</Text>
-        <TouchableOpacity
-          className="flex-row items-center justify-between py-4"
-          onPress={handleResetProgress}
+    <View className="flex-1 bg-background-light dark:bg-background-dark">
+      <SafeAreaView edges={['top']} className="flex-1">
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ paddingBottom: 100 }}
+          showsVerticalScrollIndicator={false}
         >
-          <View className="flex-row items-center flex-1">
-            <Ionicons name="trash-outline" size={24} color="#EF4444" />
-            <Text className="text-red-600 text-base ml-3">
-              Reset All Progress
-            </Text>
+          {/* Header */}
+          <View className="px-6 py-8">
+            <Text className="text-3xl font-bold text-text-primary dark:text-gray-50">Settings</Text>
+            <Text className="text-base text-text-secondary mt-1">Manage your preferences</Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#EF4444" />
-        </TouchableOpacity>
-      </View>
 
-      {/* Footer */}
-      <View className="px-6 py-8">
-        <Text className="text-center text-text opacity-50 text-sm">
-          Made with 💜 for your mindfulness journey
-        </Text>
-      </View>
-    </ScrollView>
+          {/* Stats banner */}
+          <View className="px-4 mb-8">
+            <View className="bg-primary rounded-3xl p-6 shadow-md shadow-primary/20">
+              <View className="flex-row justify-between">
+                <View className="items-center flex-1">
+                  <Ionicons name="flame" size={24} color="white" style={{ opacity: 0.9, marginBottom: 4 }} />
+                  <Text className="text-2xl font-bold text-white">{stats.streak}</Text>
+                  <Text className="text-xs text-white/80 font-medium uppercase tracking-wide">Day Streak</Text>
+                </View>
+                <View className="w-[1px] bg-white/20 h-full mx-2" />
+                <View className="items-center flex-1">
+                  <Ionicons name="time" size={24} color="white" style={{ opacity: 0.9, marginBottom: 4 }} />
+                  <Text className="text-2xl font-bold text-white">{Math.floor(stats.totalMinutes / 60)}</Text>
+                  <Text className="text-xs text-white/80 font-medium uppercase tracking-wide">Total Hours</Text>
+                </View>
+                <View className="w-[1px] bg-white/20 h-full mx-2" />
+                <View className="items-center flex-1">
+                  <Ionicons name="leaf" size={24} color="white" style={{ opacity: 0.9, marginBottom: 4 }} />
+                  <Text className="text-2xl font-bold text-white">{stats.sessions}</Text>
+                  <Text className="text-xs text-white/80 font-medium uppercase tracking-wide">Sessions</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+
+          {/* Appearance — theme picker */}
+          <Section title="Appearance">
+            <View className="flex-row p-2 gap-2 bg-gray-50 dark:bg-gray-900/50">
+              {(['light', 'dark', 'auto'] as const).map(t => {
+                const active = theme === t;
+                const label = t === 'auto' ? 'Auto' : t === 'light' ? 'Light' : 'Dark';
+                const icon = t === 'auto' ? 'contrast' : t === 'light' ? 'sunny' : 'moon';
+                return (
+                  <TouchableOpacity
+                    key={t}
+                    className={`flex-1 rounded-xl py-3 items-center flex-row justify-center gap-2 ${active ? 'bg-white dark:bg-slate-700 shadow-sm' : ''}`}
+                    onPress={() => setTheme(t)}
+                  >
+                    <Ionicons
+                      name={icon as any}
+                      size={20}
+                      color={active ? colors.primary : colors.textSecondary}
+                    />
+                    <Text className={`text-sm font-medium ${active ? 'text-primary' : 'text-text-secondary'}`}>
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </Section>
+
+          {/* Notifications */}
+          <Section title="Notifications">
+            <SettingRow
+              icon="notifications-outline" label="Daily Reminders"
+              rightElement={
+                <Switch
+                  value={settings.notificationsEnabled}
+                  onValueChange={v => updateSetting('notificationsEnabled', v)}
+                  trackColor={{ false: colors.border, true: colors.primaryLight }}
+                  thumbColor={settings.notificationsEnabled ? colors.primary : '#f4f3f4'}
+                />
+              }
+            />
+            {settings.notificationsEnabled && (
+              <SettingRow
+                icon="time-outline" label="Reminder Time" value={settings.reminderTime}
+                onPress={() => Alert.alert('Coming Soon', 'Time picker will be available soon.')}
+                isLast
+              />
+            )}
+          </Section>
+
+          {/* Audio */}
+          <Section title="Audio & Playback">
+            <SettingRow
+              icon="volume-high-outline" label="Sound Enabled"
+              rightElement={
+                <Switch
+                  value={settings.soundEnabled}
+                  onValueChange={v => updateSetting('soundEnabled', v)}
+                  trackColor={{ false: colors.border, true: colors.primaryLight }}
+                  thumbColor={settings.soundEnabled ? colors.primary : '#f4f3f4'}
+                />
+              }
+            />
+            <SettingRow
+              icon="phone-portrait-outline" label="Vibration"
+              rightElement={
+                <Switch
+                  value={settings.vibrationEnabled}
+                  onValueChange={v => updateSetting('vibrationEnabled', v)}
+                  trackColor={{ false: colors.border, true: colors.primaryLight }}
+                  thumbColor={settings.vibrationEnabled ? colors.primary : '#f4f3f4'}
+                />
+              }
+            />
+            <SettingRow
+              icon="play-skip-forward-outline" label="Auto-play Next"
+              isLast
+              rightElement={
+                <Switch
+                  value={settings.autoPlayNext}
+                  onValueChange={v => updateSetting('autoPlayNext', v)}
+                  trackColor={{ false: colors.border, true: colors.primaryLight }}
+                  thumbColor={settings.autoPlayNext ? colors.primary : '#f4f3f4'}
+                />
+              }
+            />
+          </Section>
+
+          {/* Data & Backup */}
+          {/* <Section title="Data & Backup">
+            {dataSummary && (
+              <View className="px-4 py-3 bg-blue-50 dark:bg-blue-900/10 border-b border-blue-100 dark:border-blue-900/20">
+                <Text className="text-xs text-blue-600 dark:text-blue-400 font-medium">
+                  {dataSummary.totalSessions} sessions · {dataSummary.totalMinutes} min · {dataSummary.achievementsUnlocked} achievements
+                </Text>
+              </View>
+            )}
+            <SettingRow icon="cloud-upload-outline" label="Export Data" value="Backup" onPress={handleExport} />
+            <SettingRow icon="cloud-download-outline" label="Import Data" value="Restore" onPress={handleImport} isLast />
+          </Section> */}
+
+          {/* About */}
+          <Section title="About">
+            <SettingRow icon="information-circle-outline" label="App Version" value="1.0.0" />
+            <SettingRow icon="document-text-outline" label="Privacy Policy" onPress={() => Alert.alert('Privacy Policy', 'Opens here.')} />
+            <SettingRow icon="shield-checkmark-outline" label="Terms of Service" onPress={() => Alert.alert('Terms', 'Opens here.')} isLast />
+          </Section>
+
+          {/* Danger zone */}
+          <View className="px-4 pb-6">
+            <TouchableOpacity
+              className="flex-row items-center justify-center p-4 rounded-2xl bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20"
+              onPress={handleResetProgress}
+            >
+              <Ionicons name="trash-outline" size={20} color={colors.error} />
+              <Text className="ml-2 font-semibold text-red-600 dark:text-red-400">Reset All Progress</Text>
+            </TouchableOpacity>
+          </View>
+
+          <Text className="text-center text-xs text-text-secondary/50 pb-6">
+            Made with 💜 for your mindfulness journey
+          </Text>
+        </ScrollView>
+      </SafeAreaView>
+    </View>
   );
 }

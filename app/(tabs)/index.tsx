@@ -1,14 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Link, useFocusEffect } from "expo-router";
+import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { getAchievements } from "../utils/achievements";
 import { MEDITATION_SESSIONS } from "../utils/categories ";
 import { getRecentSessions } from "../utils/favorites";
 import { getAllSessionProgress, getProgress } from "../utils/progressStorage";
 import { useTheme } from "./contexts/ThemeContext";
 
-// build a title + description map from the single source of truth
+// build a map for quick lookup
 const sessionMap: Record<string, { title: string; description: string }> = {};
 MEDITATION_SESSIONS.forEach((s) => {
   sessionMap[s.audioKey] = { title: s.title, description: s.description };
@@ -34,7 +35,8 @@ function getDailyQuote(): string {
 }
 
 export default function HomeScreen() {
-  const { colors } = useTheme();
+  const { colors, activeTheme } = useTheme();
+  const router = useRouter();
 
   const [stats, setStats] = useState({
     streak: 0,
@@ -80,7 +82,7 @@ export default function HomeScreen() {
       });
       return;
     }
-    // 2. fall back: progress records sorted by lastPlayed timestamp
+    // 2. fall back: progress by timestamp
     const sessions = await getAllSessionProgress();
     if (sessions.length === 0) {
       setLastSession(null);
@@ -112,307 +114,184 @@ export default function HomeScreen() {
     );
   };
 
+  const navigateToPlayer = () => {
+    if (lastSession) {
+      router.push({
+        pathname: "/player",
+        params: {
+          title: lastSession.title,
+          audioKey: lastSession.audioKey,
+          description: lastSession.description,
+        }
+      });
+    }
+  }
+
   return (
-    <ScrollView
-      className="flex-1"
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: 24, paddingBottom: 100 }}
-    >
-      {/* header */}
-      <View className="flex-row justify-between items-center mb-8">
-        <View>
-          <Text className="text-3xl font-bold" style={{ color: colors.text }}>
-            Welcome Back
-          </Text>
-          <Text
-            className="text-base mt-1"
-            style={{ color: colors.textSecondary }}
-          >
-            {new Date().toLocaleDateString("en-US", {
-              weekday: "long",
-              month: "long",
-              day: "numeric",
-            })}
-          </Text>
-        </View>
-        <Link href="/settings" asChild>
-          <TouchableOpacity
-            className="p-3 rounded-full"
-            style={{ backgroundColor: colors.card }}
-          >
-            <Ionicons
-              name="settings-outline"
-              size={24}
-              color={colors.primary}
-            />
-          </TouchableOpacity>
-        </Link>
-      </View>
-
-      {/* daily quote */}
-      <View
-        className="rounded-2xl p-6 mb-6"
-        style={{ backgroundColor: colors.primary }}
-      >
-        <Ionicons
-          name="sparkles"
-          size={22}
-          color="white"
-          style={{ marginBottom: 10 }}
-        />
-        <Text className="text-white text-lg font-medium leading-relaxed">
-          {getDailyQuote()}
-        </Text>
-      </View>
-
-      {/* stats grid */}
-      <Text className="text-xl font-bold mb-4" style={{ color: colors.text }}>
-        Your Progress
-      </Text>
-      <View className="flex-row flex-wrap justify-between mb-6">
-        {[
-          {
-            icon: "flame",
-            color: "#F59E0B",
-            value: stats.streak,
-            label: "Day Streak",
-          },
-          {
-            icon: "time-outline",
-            color: "#8B5CF6",
-            value: stats.totalMinutes,
-            label: "Minutes Total",
-          },
-          {
-            icon: "checkmark-circle",
-            color: "#10B981",
-            value: stats.sessionsCompleted,
-            label: "Completed",
-          },
-          {
-            icon: "calendar-outline",
-            color: "#06B6D4",
-            value: Math.min(stats.streak, 7),
-            label: "Days This Week",
-          },
-        ].map((s) => (
-          <View
-            key={s.label}
-            className="rounded-2xl p-5 mb-4"
-            style={{
-              width: "48%",
-              backgroundColor: colors.card,
-              borderWidth: 1,
-              borderColor: colors.border,
-            }}
-          >
-            <View className="flex-row items-center mb-2">
-              <Ionicons name={s.icon as any} size={26} color={s.color} />
-              <Text
-                className="text-3xl font-bold ml-2"
-                style={{ color: colors.text }}
-              >
-                {s.value}
+    <View className="flex-1 bg-background-light dark:bg-background-dark">
+      <SafeAreaView edges={['top']} className="flex-1">
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ paddingBottom: 120, paddingTop: 10 }}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Header */}
+          <View className="px-6 mb-8 flex-row justify-between items-center">
+            <View>
+              <Text className="text-sm font-semibold text-primary uppercase tracking-wider">
+                {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+              </Text>
+              <Text className="text-3xl font-bold text-text-primary dark:text-gray-50 mt-1">
+                Welcome Back
               </Text>
             </View>
-            <Text className="text-sm" style={{ color: colors.textSecondary }}>
-              {s.label}
-            </Text>
+            <TouchableOpacity
+              onPress={() => router.push('/profile')}
+              className="w-12 h-12 rounded-full bg-card-light dark:bg-card-dark items-center justify-center border border-gray-100 dark:border-gray-800 shadow-sm"
+            >
+              <Ionicons name="person" size={24} color={colors.primary} />
+            </TouchableOpacity>
           </View>
-        ))}
-      </View>
 
-      {/* recent achievements */}
-      {recentBadges.length > 0 && (
-        <View className="mb-6">
-          <View className="flex-row justify-between items-center mb-4">
-            <Text className="text-xl font-bold" style={{ color: colors.text }}>
-              Recent Achievements
+          {/* Daily Quote Card */}
+          <View className="mx-6 mb-8 rounded-[32px] p-8 bg-primary shadow-xl shadow-primary/40 relative overflow-hidden">
+            <View className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -mr-16 -mt-16" />
+            <View className="absolute bottom-0 left-0 w-32 h-32 bg-white/10 rounded-full -ml-16 -mb-16" />
+
+            <Ionicons name="quote" size={32} color="rgba(255,255,255,0.8)" />
+            <Text className="text-white text-xl font-medium leading-relaxed mt-4 mb-2">
+              {getDailyQuote()}
             </Text>
-            <Link href="/achievements" asChild>
-              <TouchableOpacity>
-                <Text className="font-medium" style={{ color: colors.primary }}>
-                  View All
-                </Text>
+            <View className="flex-row items-center mt-2">
+              <View className="h-1 w-8 bg-white/50 rounded-full" />
+              <Text className="text-white/80 text-xs ml-3 font-semibold tracking-widest uppercase">Daily Wisdom</Text>
+            </View>
+          </View>
+
+          {/* Stats Row */}
+          <View className="px-6 mb-8">
+            <View className="flex-row gap-4">
+              <View className="flex-1 bg-card-light dark:bg-card-dark p-4 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm items-center">
+                <View className="w-10 h-10 rounded-full bg-orange-100 dark:bg-orange-900/30 items-center justify-center mb-2">
+                  <Ionicons name="flame" size={22} color="#F97316" />
+                </View>
+                <Text className="text-xl font-bold text-text-primary dark:text-gray-100">{stats.streak}</Text>
+                <Text className="text-xs text-text-secondary">Day Streak</Text>
+              </View>
+
+              <View className="flex-1 bg-card-light dark:bg-card-dark p-4 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm items-center">
+                <View className="w-10 h-10 rounded-full bg-violet-100 dark:bg-violet-900/30 items-center justify-center mb-2">
+                  <Ionicons name="time" size={22} color="#8B5CF6" />
+                </View>
+                <Text className="text-xl font-bold text-text-primary dark:text-gray-100">{stats.totalMinutes}</Text>
+                <Text className="text-xs text-text-secondary">Minutes</Text>
+              </View>
+
+              <View className="flex-1 bg-card-light dark:bg-card-dark p-4 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm items-center">
+                <View className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900/30 items-center justify-center mb-2">
+                  <Ionicons name="checkmark-circle" size={22} color="#10B981" />
+                </View>
+                <Text className="text-xl font-bold text-text-primary dark:text-gray-100">{stats.sessionsCompleted}</Text>
+                <Text className="text-xs text-text-secondary">Sessions</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Quick Actions Grid */}
+          <View className="px-6 mb-8">
+            <Text className="text-lg font-bold text-text-primary dark:text-gray-100 mb-4">Quick Actions</Text>
+            <View className="flex-row flex-wrap gap-4">
+              {/* Timer */}
+              <Link href="/timer" asChild>
+                <TouchableOpacity className="w-[47%] bg-card-light dark:bg-card-dark p-5 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm">
+                  <View className="w-12 h-12 rounded-xl bg-blue-100 dark:bg-blue-900/30 items-center justify-center mb-4">
+                    <Ionicons name="timer-outline" size={24} color="#3B82F6" />
+                  </View>
+                  <Text className="text-base font-bold text-text-primary dark:text-gray-50">Timer</Text>
+                  <Text className="text-xs text-text-secondary mt-1">Custom session</Text>
+                </TouchableOpacity>
+              </Link>
+
+              {/* Journal */}
+              <Link href="/journal-screen" asChild>
+                <TouchableOpacity className="w-[47%] bg-card-light dark:bg-card-dark p-5 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm">
+                  <View className="w-12 h-12 rounded-xl bg-orange-100 dark:bg-orange-900/30 items-center justify-center mb-4">
+                    <Ionicons name="book-outline" size={24} color="#F97316" />
+                  </View>
+                  <Text className="text-base font-bold text-text-primary dark:text-gray-50">Journal</Text>
+                  <Text className="text-xs text-text-secondary mt-1">Daily reflection</Text>
+                </TouchableOpacity>
+              </Link>
+
+              {/* Check-In */}
+              <Link href="/mood-tracker" asChild>
+                <TouchableOpacity className="w-[47%] bg-card-light dark:bg-card-dark p-5 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm">
+                  <View className="w-12 h-12 rounded-xl bg-pink-100 dark:bg-pink-900/30 items-center justify-center mb-4">
+                    <Ionicons name="heart-outline" size={24} color="#EC4899" />
+                  </View>
+                  <Text className="text-base font-bold text-text-primary dark:text-gray-50">Check-In</Text>
+                  <Text className="text-xs text-text-secondary mt-1">Log mood</Text>
+                </TouchableOpacity>
+              </Link>
+
+              {/* Breathing */}
+              <Link href="/breathing-exercise" asChild>
+                <TouchableOpacity className="w-[47%] bg-card-light dark:bg-card-dark p-5 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm">
+                  <View className="w-12 h-12 rounded-xl bg-teal-100 dark:bg-teal-900/30 items-center justify-center mb-4">
+                    <Ionicons name="leaf-outline" size={24} color="#14B8A6" />
+                  </View>
+                  <Text className="text-base font-bold text-text-primary dark:text-gray-50">Breathing</Text>
+                  <Text className="text-xs text-text-secondary mt-1">Relax now</Text>
+                </TouchableOpacity>
+              </Link>
+            </View>
+          </View>
+
+          {/* Continue Playing */}
+          {lastSession && (
+            <View className="px-6 mb-8">
+              <Text className="text-lg font-bold text-text-primary dark:text-gray-100 mb-4">Jump Back In</Text>
+              <TouchableOpacity
+                onPress={navigateToPlayer}
+                className="flex-row items-center p-6 rounded-[24px] bg-card-light dark:bg-card-dark border border-gray-100 dark:border-gray-800 shadow-sm"
+              >
+                <View className="w-16 h-16 rounded-full bg-primary/10 items-center justify-center mr-5 border-4 border-white dark:border-gray-700">
+                  <Ionicons name="play" size={32} color={colors.primary} style={{ marginLeft: 4 }} />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-lg font-bold text-text-primary dark:text-gray-50 leading-tight mb-1">{lastSession.title}</Text>
+                  <Text className="text-sm text-text-secondary">{lastSession.description}</Text>
+                </View>
               </TouchableOpacity>
-            </Link>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {recentBadges.map((badge, i) => (
-              <View
-                key={i}
-                className="rounded-2xl p-4 mr-3 items-center"
-                style={{
-                  width: 120,
-                  backgroundColor: colors.card,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                }}
-              >
-                <Text className="text-4xl mb-2">{badge.icon}</Text>
-                <Text
-                  className="text-sm font-semibold text-center"
-                  style={{ color: colors.text }}
-                >
-                  {badge.title}
-                </Text>
+            </View>
+          )}
+
+          {/* Recent Badges */}
+          {recentBadges.length > 0 && (
+            <View className="px-6 pb-6">
+              <View className="flex-row justify-between items-center mb-4">
+                <Text className="text-lg font-bold text-text-primary dark:text-gray-100">Recent Awards</Text>
+                <Link href="/achievements-screen" asChild>
+                  <TouchableOpacity>
+                    <Text className="text-primary font-semibold">View All</Text>
+                  </TouchableOpacity>
+                </Link>
               </View>
-            ))}
-          </ScrollView>
-        </View>
-      )}
-
-      {/* quick actions */}
-      <Text className="text-xl font-bold mb-4" style={{ color: colors.text }}>
-        Quick Actions
-      </Text>
-
-      {lastSession && (
-        <Link
-          href={{
-            pathname: "/player",
-            params: {
-              title: lastSession.title,
-              audioKey: lastSession.audioKey,
-              description: lastSession.description,
-            },
-          }}
-          asChild
-        >
-          <TouchableOpacity
-            className="rounded-2xl p-5 mb-3 flex-row items-center justify-between"
-            style={{ backgroundColor: colors.primary }}
-          >
-            <View className="flex-row items-center flex-1">
-              <Ionicons name="play-circle" size={32} color="white" />
-              <View className="ml-4 flex-1">
-                <Text className="text-white font-semibold text-lg">
-                  Continue Session
-                </Text>
-                <Text className="text-white text-sm" style={{ opacity: 0.8 }}>
-                  {lastSession.title}
-                </Text>
-              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="overflow-visible">
+                {recentBadges.map((badge, i) => (
+                  <View key={i} className="mr-4 w-32 p-5 rounded-[24px] bg-card-light dark:bg-card-dark border border-gray-100 dark:border-gray-800 shadow-sm items-center">
+                    <Ionicons name={badge.icon as any} size={32} color={colors.primary} style={{ marginBottom: 12 }} />
+                    <Text className="text-sm font-bold text-center text-text-primary dark:text-gray-50 leading-tight" numberOfLines={2}>
+                      {badge.title}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
             </View>
-            <Ionicons name="chevron-forward" size={24} color="white" />
-          </TouchableOpacity>
-        </Link>
-      )}
+          )}
 
-      <Link href="/timer" asChild>
-        <TouchableOpacity
-          className="rounded-2xl p-5 mb-3 flex-row items-center justify-between"
-          style={{
-            backgroundColor: colors.card,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        >
-          <View className="flex-row items-center flex-1">
-            <Ionicons name="timer-outline" size={32} color={colors.primary} />
-            <View className="ml-4">
-              <Text
-                className="font-semibold text-lg"
-                style={{ color: colors.text }}
-              >
-                Custom Timer
-              </Text>
-              <Text className="text-sm" style={{ color: colors.textSecondary }}>
-                Set your own duration
-              </Text>
-            </View>
-          </View>
-          <Ionicons name="chevron-forward" size={24} color={colors.primary} />
-        </TouchableOpacity>
-      </Link>
-
-      <Link href="/sessions" asChild>
-        <TouchableOpacity
-          className="rounded-2xl p-5 mb-3 flex-row items-center justify-between"
-          style={{
-            backgroundColor: colors.card,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        >
-          <View className="flex-row items-center flex-1">
-            <Ionicons name="list" size={32} color={colors.primary} />
-            <View className="ml-4">
-              <Text
-                className="font-semibold text-lg"
-                style={{ color: colors.text }}
-              >
-                Browse Sessions
-              </Text>
-              <Text className="text-sm" style={{ color: colors.textSecondary }}>
-                Explore all meditations
-              </Text>
-            </View>
-          </View>
-          <Ionicons name="chevron-forward" size={24} color={colors.primary} />
-        </TouchableOpacity>
-      </Link>
-
-      <Link href="/mood-tracker" asChild>
-        <TouchableOpacity
-          className="rounded-2xl p-5 mb-6 flex-row items-center justify-between"
-          style={{
-            backgroundColor: colors.card,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        >
-          <View className="flex-row items-center flex-1">
-            <Ionicons name="happy-outline" size={32} color={colors.primary} />
-            <View className="ml-4">
-              <Text
-                className="font-semibold text-lg"
-                style={{ color: colors.text }}
-              >
-                Track Your Mood
-              </Text>
-              <Text className="text-sm" style={{ color: colors.textSecondary }}>
-                How are you feeling?
-              </Text>
-            </View>
-          </View>
-          <Ionicons name="chevron-forward" size={24} color={colors.primary} />
-        </TouchableOpacity>
-      </Link>
-
-      {/* tip */}
-      <View
-        className="rounded-2xl p-5"
-        style={{
-          backgroundColor: colors.card,
-          borderWidth: 1,
-          borderColor: colors.border,
-        }}
-      >
-        <View className="flex-row items-start">
-          <Ionicons
-            name="bulb-outline"
-            size={22}
-            color="#8B5CF6"
-            style={{ marginTop: 1 }}
-          />
-          <View className="ml-3 flex-1">
-            <Text
-              className="font-semibold text-base mb-1"
-              style={{ color: colors.text }}
-            >
-              Meditation Tip
-            </Text>
-            <Text
-              className="text-sm leading-relaxed"
-              style={{ color: colors.textSecondary }}
-            >
-              Try meditating at the same time each day to build a lasting habit.
-              Morning sessions can set a positive tone for your entire day.
-            </Text>
-          </View>
-        </View>
-      </View>
-    </ScrollView>
+        </ScrollView>
+      </SafeAreaView>
+    </View>
   );
 }
