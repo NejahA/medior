@@ -1,8 +1,9 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Text, TouchableOpacity, View } from "react-native";
-import { useTheme } from "../(tabs)/contexts/ThemeContext";
+import { Animated, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "../../contexts/ThemeContext";
 import { checkAndUnlockAchievements } from "../utils/achievements";
 import { updateProgress } from "../utils/progressStorage";
 
@@ -31,6 +32,7 @@ type Phase = "setup" | "running" | "paused" | "done";
 export default function TimerScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   // setup
   const [duration, setDuration] = useState(300);
@@ -43,8 +45,8 @@ export default function TimerScreen() {
   const [elapsed, setElapsed] = useState(0);
 
   // refs — cleared on every reset so resume works cleanly
-  const tickRef = useRef<NodeJS.Timeout | null>(null);
-  const bellRef = useRef<NodeJS.Timeout | null>(null);
+  const tickRef = useRef<any>(null);
+  const bellRef = useRef<any>(null);
   const elapsedRef = useRef(0); // shadow of elapsed for use inside interval closures
 
   // breathing
@@ -148,7 +150,7 @@ export default function TimerScreen() {
   const onComplete = async (totalSecs: number) => {
     try {
       await updateProgress("custom_timer", totalSecs, totalSecs);
-      await checkAndUnlockAchievements();
+      await checkAndUnlockAchievements("timer", totalSecs);
     } catch (e) {
       console.error("[Timer] save error:", e);
     }
@@ -183,7 +185,14 @@ export default function TimerScreen() {
           </View>
         </View>
 
-        <View className="flex-1 px-6 pt-6" style={{ paddingBottom: 120 }}>
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{
+            paddingHorizontal: 24,
+            paddingBottom: insets.bottom + 180
+          }}
+          showsVerticalScrollIndicator={false}
+        >
           {/* duration chips */}
           <Text
             className="text-lg font-bold mb-3"
@@ -333,12 +342,15 @@ export default function TimerScreen() {
               </View>
             </View>
           </View>
-        </View>
+        </ScrollView>
 
         {/* start button */}
-        <View className="absolute bottom-0 left-0 right-0 px-6 pb-10">
+        <View
+          className="absolute left-0 right-0 px-6"
+          style={{ bottom: insets.bottom + 90 }} // Ensure it's above the bottom nav
+        >
           <TouchableOpacity
-            className="w-full py-4 rounded-2xl items-center"
+            className="w-full py-4 rounded-2xl items-center shadow-lg"
             style={{ backgroundColor: colors.primary }}
             onPress={handleStart}
           >
@@ -347,6 +359,7 @@ export default function TimerScreen() {
         </View>
       </View>
     );
+
   }
 
   // ═══════════════════════════════════════════════════════════

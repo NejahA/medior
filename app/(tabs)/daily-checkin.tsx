@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -7,10 +7,11 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "../../contexts/ThemeContext";
 import { createJournalEntry } from "../utils/meditationJournal";
-import { useTheme } from "./contexts/ThemeContext";
 const CHECK_IN_KEY = "@last_checkin_date";
 
 const MOODS = [
@@ -43,6 +44,7 @@ type Step = "mood" | "energy" | "intention" | "reflection" | "done";
 export default function DailyCheckInScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [step, setStep] = useState<Step>("mood");
   const [mood, setMood] = useState<number | null>(null);
@@ -117,7 +119,7 @@ export default function DailyCheckInScreen() {
         </View>
 
         <ScrollView
-          contentContainerStyle={{ flexGrow: 1, paddingBottom: 100 }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 120 }}
           showsVerticalScrollIndicator={false}
         >
           <View className="flex-1 items-center justify-center px-8 py-10">
@@ -181,7 +183,7 @@ export default function DailyCheckInScreen() {
         </View>
 
         <ScrollView
-          contentContainerStyle={{ flexGrow: 1, paddingBottom: 100 }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 120 }}
           showsVerticalScrollIndicator={false}
         >
           <View className="flex-1 items-center justify-center px-8 py-10">
@@ -244,7 +246,7 @@ export default function DailyCheckInScreen() {
           </TouchableOpacity>
         </View>
 
-        <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 160 }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: insets.bottom + 160 }} showsVerticalScrollIndicator={false}>
           <Text
             className="text-3xl font-bold mb-2"
             style={{ color: colors.text }}
@@ -334,7 +336,7 @@ export default function DailyCheckInScreen() {
           </TouchableOpacity>
         </View>
 
-        <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 160 }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: insets.bottom + 160 }} showsVerticalScrollIndicator={false}>
           <Text
             className="text-3xl font-bold mb-2"
             style={{ color: colors.text }}

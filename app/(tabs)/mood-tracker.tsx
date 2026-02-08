@@ -1,10 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from "../../contexts/ThemeContext";
 import { getMoodEntries, MoodEntry, MoodType, saveMoodEntry } from '../utils/moodtracker';
-import { useTheme } from "./contexts/ThemeContext";
 
 const MOODS: { type: MoodType; emoji: string; label: string; color: string }[] = [
   { type: 'excellent', emoji: '😄', label: 'Excellent', color: '#10B981' },
@@ -16,6 +16,7 @@ const MOODS: { type: MoodType; emoji: string; label: string; color: string }[] =
 
 export default function MoodTrackerScreen() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [selectedMood, setSelectedMood] = useState<MoodType | null>(null);
   const [note, setNote] = useState('');
   const [recentEntries, setRecentEntries] = useState<MoodEntry[]>([]);
@@ -50,7 +51,7 @@ export default function MoodTrackerScreen() {
       <SafeAreaView edges={['top']} className="flex-1">
         <ScrollView
           className="flex-1"
-          contentContainerStyle={{ paddingBottom: 100 }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
           showsVerticalScrollIndicator={false}
         >
           {/* Header */}

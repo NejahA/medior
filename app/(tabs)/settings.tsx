@@ -1,236 +1,131 @@
-import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Alert, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { exportAllData, getDataSummary, importData } from '../utils/dataExport';
-import { clearMoodEntries } from '../utils/moodtracker';
-import { useTheme } from "./contexts/ThemeContext";
-
-const SETTINGS_KEY = '@meditation_settings';
-
-interface Settings {
-  notificationsEnabled: boolean;
-  reminderTime: string;
-  soundEnabled: boolean;
-  vibrationEnabled: boolean;
-  autoPlayNext: boolean;
-}
-
-const DEFAULT_SETTINGS: Settings = {
-  notificationsEnabled: true,
-  reminderTime: '09:00',
-  soundEnabled: true,
-  vibrationEnabled: true,
-  autoPlayNext: false,
-};
+import Ionicons from "@expo/vector-icons/Ionicons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { Alert, ScrollView, Switch, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "../../contexts/ThemeContext";
 
 export default function SettingsScreen() {
-  const { colors, theme, setTheme } = useTheme();
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
-  const [stats, setStats] = useState({ totalMinutes: 0, streak: 0, sessions: 0 });
-  const [dataSummary, setDataSummary] = useState<Awaited<ReturnType<typeof getDataSummary>> | null>(null);
+  const { colors, activeTheme, setTheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
 
-  useFocusEffect(
-    useCallback(() => {
-      loadSettings();
-      loadStats();
-      getDataSummary().then(setDataSummary);
-    }, [])
-  );
+  const [settings, setSettings] = useState({
+    notificationsEnabled: true,
+    darkMode: "auto" as "light" | "dark" | "auto",
+    soundEnabled: true,
+    vibrationEnabled: true,
+    autoPlayNext: false,
+  });
+
+  const [dataSummary, setDataSummary] = useState<any>(null);
+
+  useEffect(() => {
+    loadSettings();
+  }, []);
 
   const loadSettings = async () => {
-    try {
-      const saved = await AsyncStorage.getItem(SETTINGS_KEY);
-      if (saved) setSettings(JSON.parse(saved));
-    } catch (e) { console.error(e); }
+    // Basic settings load logic could be here
   };
 
-  const loadStats = async () => {
-    try {
-      const [streakStr, totalStr] = await Promise.all([
-        AsyncStorage.getItem('@meditation_streak'),
-        AsyncStorage.getItem('@total_minutes'),
-      ]);
-      const allKeys = await AsyncStorage.getAllKeys();
-      setStats({
-        streak: parseInt(streakStr || '0'),
-        totalMinutes: parseInt(totalStr || '0'),
-        sessions: allKeys.filter(k => k.startsWith('@session_progress_')).length,
-      });
-    } catch (e) { console.error(e); }
-  };
-
-  const updateSetting = async (key: keyof Settings, value: any) => {
-    const updated = { ...settings, [key]: value };
-    setSettings(updated);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
+  const updateSetting = (key: string, value: any) => {
+    setSettings(prev => ({ ...prev, [key]: value }));
+    if (key === 'darkMode') {
+      setTheme(value);
+    }
   };
 
   const handleResetProgress = () => {
     Alert.alert(
-      'Reset All Progress',
-      'This will permanently delete all meditation progress, achievements, and mood entries. Cannot be undone.',
+      "Reset Progress",
+      "Are you sure you want to delete all your meditation history? This cannot be undone.",
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: "Cancel", style: "cancel" },
         {
-          text: 'Reset', style: 'destructive',
-          handler: async () => {
-            const keys = await AsyncStorage.getAllKeys();
-            await AsyncStorage.multiRemove(
-              keys.filter(k =>
-                k.startsWith('@meditation_') || k.startsWith('@session_') ||
-                k.startsWith('@total_') || k.startsWith('@last_') ||
-                k === '@mood_entries'
-              )
-            );
-            await clearMoodEntries();
-            Alert.alert('Done', 'All progress has been reset.');
-            loadStats();
-          },
-        },
+          text: "Reset Everything", style: "destructive", onPress: async () => {
+            await AsyncStorage.clear();
+            Alert.alert("Success", "All progress has been reset.");
+            router.replace('/');
+          }
+        }
       ]
     );
   };
 
-  const handleExport = async () => {
-    const uri = await exportAllData();
-    if (!uri) Alert.alert('Error', 'Export failed. Please try again.');
-  };
-
-  const handleImport = async () => {
-    Alert.alert(
-      'Import Data',
-      'Importing will overwrite your current data with the backup. Continue?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Import',
-          handler: async () => {
-            const ok = await importData();
-            if (ok) {
-              Alert.alert('Success', 'Data imported successfully!');
-              loadStats();
-              getDataSummary().then(setDataSummary);
-            } else {
-              Alert.alert('Error', 'Import failed or was cancelled.');
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  // ── reusable row ─────────────────────────────────────────
-  const SettingRow = ({
-    icon, label, value, rightElement, onPress, isLast
-  }: {
-    icon: string; label: string; value?: string;
-    rightElement?: React.ReactNode; onPress?: () => void;
-    isLast?: boolean;
-  }) => (
-    <TouchableOpacity
-      className={`flex-row items-center justify-between py-4 px-4 ${!isLast ? 'border-b border-gray-100 dark:border-gray-800' : ''}`}
-      onPress={onPress}
-      disabled={!onPress && !rightElement}
-      activeOpacity={onPress ? 0.7 : 1}
-    >
-      <View className="flex-row items-center flex-1">
-        <View className="w-8 h-8 rounded-full bg-primary/10 items-center justify-center mr-3">
-          <Ionicons name={icon as any} size={18} color={colors.primary} />
-        </View>
-        <Text className="text-base font-medium text-text-primary dark:text-gray-100">{label}</Text>
-      </View>
-      {rightElement ?? (
-        <View className="flex-row items-center">
-          {value && <Text className="text-sm text-text-secondary mr-2">{value}</Text>}
-          {onPress && <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />}
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-
-  // ── section wrapper ──────────────────────────────────────
   const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <View className="mb-6">
-      <Text className="text-xs font-bold mb-3 px-4 uppercase tracking-wider text-text-secondary">{title}</Text>
-      <View className="bg-card-light dark:bg-card-dark rounded-2xl mx-4 shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
+    <View className="mb-8">
+      <Text className="px-6 mb-3 text-sm font-bold text-text-secondary uppercase tracking-widest">{title}</Text>
+      <View className="bg-card-light dark:bg-card-dark border-y border-gray-100 dark:border-gray-800">
         {children}
       </View>
     </View>
   );
 
+  const SettingRow = ({ icon, label, value, onPress, rightElement, isLast }: any) => (
+    <TouchableOpacity
+      activeOpacity={onPress ? 0.7 : 1}
+      onPress={onPress}
+      className={`flex-row items-center ml-6 py-4 pr-6 ${!isLast ? 'border-b border-gray-100 dark:border-gray-800' : ''}`}
+    >
+      <View className="w-8 h-8 rounded-lg bg-gray-50 dark:bg-gray-800 items-center justify-center mr-4">
+        <Ionicons name={icon} size={18} color={colors.primary} />
+      </View>
+      <Text className="flex-1 text-base font-medium text-text-primary dark:text-gray-100">{label}</Text>
+
+      {rightElement ? (
+        rightElement
+      ) : (
+        <View className="flex-row items-center">
+          {value && <Text className="text-sm text-text-secondary mr-2">{value}</Text>}
+          {onPress && <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />}
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+
   return (
     <View className="flex-1 bg-background-light dark:bg-background-dark">
       <SafeAreaView edges={['top']} className="flex-1">
+        <View className="px-6 py-4 flex-row items-center border-b border-gray-100 dark:border-gray-800">
+          <TouchableOpacity onPress={() => router.back()} className="mr-4">
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </TouchableOpacity>
+          <Text className="text-xl font-bold text-text-primary dark:text-white">Settings</Text>
+        </View>
+
         <ScrollView
           className="flex-1"
-          contentContainerStyle={{ paddingBottom: 100 }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 120, paddingTop: 20 }}
           showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
-          <View className="px-6 py-8">
-            <Text className="text-3xl font-bold text-text-primary dark:text-gray-50">Settings</Text>
-            <Text className="text-base text-text-secondary mt-1">Manage your preferences</Text>
-          </View>
-
-          {/* Stats banner */}
-          <View className="px-4 mb-8">
-            <View className="bg-primary rounded-3xl p-6 shadow-md shadow-primary/20">
-              <View className="flex-row justify-between">
-                <View className="items-center flex-1">
-                  <Ionicons name="flame" size={24} color="white" style={{ opacity: 0.9, marginBottom: 4 }} />
-                  <Text className="text-2xl font-bold text-white">{stats.streak}</Text>
-                  <Text className="text-xs text-white/80 font-medium uppercase tracking-wide">Day Streak</Text>
-                </View>
-                <View className="w-[1px] bg-white/20 h-full mx-2" />
-                <View className="items-center flex-1">
-                  <Ionicons name="time" size={24} color="white" style={{ opacity: 0.9, marginBottom: 4 }} />
-                  <Text className="text-2xl font-bold text-white">{Math.floor(stats.totalMinutes / 60)}</Text>
-                  <Text className="text-xs text-white/80 font-medium uppercase tracking-wide">Total Hours</Text>
-                </View>
-                <View className="w-[1px] bg-white/20 h-full mx-2" />
-                <View className="items-center flex-1">
-                  <Ionicons name="leaf" size={24} color="white" style={{ opacity: 0.9, marginBottom: 4 }} />
-                  <Text className="text-2xl font-bold text-white">{stats.sessions}</Text>
-                  <Text className="text-xs text-white/80 font-medium uppercase tracking-wide">Sessions</Text>
-                </View>
-              </View>
-            </View>
-          </View>
-
-          {/* Appearance — theme picker */}
+          {/* Appearance */}
           <Section title="Appearance">
-            <View className="flex-row p-2 gap-2 bg-gray-50 dark:bg-gray-900/50">
-              {(['light', 'dark', 'auto'] as const).map(t => {
-                const active = theme === t;
-                const label = t === 'auto' ? 'Auto' : t === 'light' ? 'Light' : 'Dark';
-                const icon = t === 'auto' ? 'contrast' : t === 'light' ? 'sunny' : 'moon';
-                return (
-                  <TouchableOpacity
-                    key={t}
-                    className={`flex-1 rounded-xl py-3 items-center flex-row justify-center gap-2 ${active ? 'bg-white dark:bg-slate-700 shadow-sm' : ''}`}
-                    onPress={() => setTheme(t)}
-                  >
-                    <Ionicons
-                      name={icon as any}
-                      size={20}
-                      color={active ? colors.primary : colors.textSecondary}
-                    />
-                    <Text className={`text-sm font-medium ${active ? 'text-primary' : 'text-text-secondary'}`}>
-                      {label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <SettingRow
+              icon="moon-outline" label="Dark Mode"
+              rightElement={
+                <View className="flex-row bg-gray-100 dark:bg-gray-800 p-1 rounded-xl">
+                  {['light', 'dark', 'auto'].map((m) => (
+                    <TouchableOpacity
+                      key={m}
+                      onPress={() => updateSetting('darkMode', m)}
+                      className={`px-3 py-1.5 rounded-lg ${settings.darkMode === m ? 'bg-white dark:bg-gray-700 shadow-sm' : ''}`}
+                    >
+                      <Text className={`text-xs font-bold capitalize ${settings.darkMode === m ? 'text-primary' : 'text-text-secondary'}`}>
+                        {m}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              }
+            />
           </Section>
 
           {/* Notifications */}
           <Section title="Notifications">
             <SettingRow
               icon="notifications-outline" label="Daily Reminders"
+              isLast
               rightElement={
                 <Switch
                   value={settings.notificationsEnabled}
@@ -240,13 +135,6 @@ export default function SettingsScreen() {
                 />
               }
             />
-            {settings.notificationsEnabled && (
-              <SettingRow
-                icon="time-outline" label="Reminder Time" value={settings.reminderTime}
-                onPress={() => Alert.alert('Coming Soon', 'Time picker will be available soon.')}
-                isLast
-              />
-            )}
           </Section>
 
           {/* Audio */}
@@ -287,38 +175,25 @@ export default function SettingsScreen() {
             />
           </Section>
 
-          {/* Data & Backup */}
-          {/* <Section title="Data & Backup">
-            {dataSummary && (
-              <View className="px-4 py-3 bg-blue-50 dark:bg-blue-900/10 border-b border-blue-100 dark:border-blue-900/20">
-                <Text className="text-xs text-blue-600 dark:text-blue-400 font-medium">
-                  {dataSummary.totalSessions} sessions · {dataSummary.totalMinutes} min · {dataSummary.achievementsUnlocked} achievements
-                </Text>
-              </View>
-            )}
-            <SettingRow icon="cloud-upload-outline" label="Export Data" value="Backup" onPress={handleExport} />
-            <SettingRow icon="cloud-download-outline" label="Import Data" value="Restore" onPress={handleImport} isLast />
-          </Section> */}
-
           {/* About */}
           <Section title="About">
             <SettingRow icon="information-circle-outline" label="App Version" value="1.0.0" />
-            <SettingRow icon="document-text-outline" label="Privacy Policy" onPress={() => Alert.alert('Privacy Policy', 'Opens here.')} />
-            <SettingRow icon="shield-checkmark-outline" label="Terms of Service" onPress={() => Alert.alert('Terms', 'Opens here.')} isLast />
+            <SettingRow icon="document-text-outline" label="Privacy Policy" onPress={() => Alert.alert('Privacy Policy', 'Consult our website.')} />
+            <SettingRow icon="shield-checkmark-outline" label="Terms of Service" onPress={() => Alert.alert('Terms', 'Consult our website.')} isLast />
           </Section>
 
           {/* Danger zone */}
-          <View className="px-4 pb-6">
+          <View className="px-6 pb-6 mt-4">
             <TouchableOpacity
-              className="flex-row items-center justify-center p-4 rounded-2xl bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20"
+              className="flex-row items-center justify-center p-5 rounded-[24px] bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20"
               onPress={handleResetProgress}
             >
-              <Ionicons name="trash-outline" size={20} color={colors.error} />
-              <Text className="ml-2 font-semibold text-red-600 dark:text-red-400">Reset All Progress</Text>
+              <Ionicons name="trash-outline" size={22} color={colors.error} />
+              <Text className="ml-3 font-bold text-lg text-red-600 dark:text-red-400">Reset All Progress</Text>
             </TouchableOpacity>
           </View>
 
-          <Text className="text-center text-xs text-text-secondary/50 pb-6">
+          <Text className="text-center text-[10px] text-text-secondary/40 pb-10 px-10 uppercase tracking-widest font-semibold">
             Made with 💜 for your mindfulness journey
           </Text>
         </ScrollView>

@@ -4,7 +4,7 @@ import { Audio } from "expo-av";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Slider from "@react-native-community/slider";
-import { useTheme } from "../(tabs)/contexts/ThemeContext";
+import { useTheme } from "../../contexts/ThemeContext";
 import { updateProgress, getSessionProgress } from "../utils/progressStorage";
 import {
   checkAndUnlockAchievements,

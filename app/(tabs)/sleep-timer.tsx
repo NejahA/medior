@@ -1,9 +1,10 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Audio } from "expo-av";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Animated, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { useTheme } from "./contexts/ThemeContext";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "../../contexts/ThemeContext";
 
 const SLEEP_DURATIONS = [
   { label: "5 min", minutes: 5 },
@@ -29,6 +30,7 @@ type Phase = "setup" | "playing" | "fading";
 export default function SleepTimerScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   // Setup
   const [duration, setDuration] = useState(30); // minutes
@@ -45,7 +47,7 @@ export default function SleepTimerScreen() {
   const volumeAnim = useRef(new Animated.Value(1)).current;
 
   // Timers
-  const tickRef = useRef<NodeJS.Timeout | null>(null);
+  const tickRef = useRef<any>(null);
 
   // Start timer
   const handleStart = async () => {
@@ -87,7 +89,7 @@ export default function SleepTimerScreen() {
 
       // Stop when done
       if (left <= 0) {
-        clearInterval(tickRef.current!);
+        if (tickRef.current) clearInterval(tickRef.current);
         stopTimer();
       }
     }, 1000);
@@ -98,48 +100,22 @@ export default function SleepTimerScreen() {
     Animated.timing(volumeAnim, {
       toValue: 0,
       duration: fadeSeconds * 1000,
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start();
-
-    // Also fade the actual audio if it exists
-    if (soundRef.current) {
-      const fadeSteps = 20;
-      const stepDuration = (fadeSeconds * 1000) / fadeSteps;
-      let currentStep = 0;
-
-      const fadeInterval = setInterval(async () => {
-        currentStep++;
-        const volume = 1 - currentStep / fadeSteps;
-
-        try {
-          await soundRef.current?.setVolumeAsync(Math.max(0, volume));
-        } catch (error) {
-          console.error("[SleepTimer] Fade error:", error);
-        }
-
-        if (currentStep >= fadeSteps) {
-          clearInterval(fadeInterval);
-        }
-      }, stepDuration);
-    }
   };
 
   // Stop timer
   const stopTimer = async () => {
     if (tickRef.current) clearInterval(tickRef.current);
+    tickRef.current = null;
+    setIsFading(false);
+    setPhase("setup");
 
     if (soundRef.current) {
-      try {
-        await soundRef.current.stopAsync();
-        await soundRef.current.unloadAsync();
-      } catch (error) {
-        console.error("[SleepTimer] Stop error:", error);
-      }
+      await soundRef.current.stopAsync();
+      await soundRef.current.unloadAsync();
+      soundRef.current = null;
     }
-
-    // Could trigger a gentle wake notification here
-    console.log("[SleepTimer] Timer complete - sleep well! 😴");
-    router.back();
   };
 
   // Cancel
@@ -162,10 +138,6 @@ export default function SleepTimerScreen() {
   useEffect(() => {
     return () => {
       if (tickRef.current) clearInterval(tickRef.current);
-      if (soundRef.current) {
-        soundRef.current.stopAsync();
-        soundRef.current.unloadAsync();
-      }
     };
   }, []);
 
@@ -194,133 +166,132 @@ export default function SleepTimerScreen() {
           </View>
         </View>
 
-        <ScrollView className="flex-1 px-6 pt-6" contentContainerStyle={{ paddingBottom: 180 }} showsVerticalScrollIndicator={false}>
-          {/* Duration */}
-          <Text
-            className="text-lg font-bold mb-3"
-            style={{ color: colors.text }}
-          >
-            Timer Duration
-          </Text>
-          <View className="flex-row flex-wrap gap-2 mb-8">
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{
+            paddingHorizontal: 24,
+            paddingBottom: insets.bottom + 180
+          }}
+          showsVerticalScrollIndicator={false}
+        >
+          <View className="mt-8 mb-4">
+            <Text className="text-sm font-bold uppercase tracking-wider text-text-secondary opacity-70">
+              Select Duration
+            </Text>
+          </View>
+
+          <View className="flex-row flex-wrap justify-between gap-y-4">
             {SLEEP_DURATIONS.map((d) => {
-              const selected = duration === d.minutes;
+              const active = duration === d.minutes;
               return (
                 <TouchableOpacity
                   key={d.minutes}
-                  className="px-4 py-2 rounded-full"
+                  className="rounded-2xl p-4 flex-row items-center justify-between border"
                   style={{
-                    backgroundColor: selected ? colors.primary : colors.surface,
-                    borderWidth: selected ? 0 : 1,
-                    borderColor: colors.border,
+                    width: "48%",
+                    backgroundColor: active ? colors.primary + "15" : colors.card,
+                    borderColor: active ? colors.primary : colors.border,
                   }}
                   onPress={() => setDuration(d.minutes)}
                 >
                   <Text
-                    className="text-sm font-semibold"
-                    style={{ color: selected ? "white" : colors.text }}
+                    className="text-lg font-bold"
+                    style={{ color: active ? colors.primary : colors.text }}
                   >
                     {d.label}
                   </Text>
+                  {active && (
+                    <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+                  )}
                 </TouchableOpacity>
               );
             })}
           </View>
 
-          {/* Sleep sound */}
-          <Text
-            className="text-lg font-bold mb-3"
-            style={{ color: colors.text }}
-          >
-            Sleep Sound
-          </Text>
+          {/* Sound picker */}
+          <View className="mt-10 mb-4">
+            <Text className="text-sm font-bold uppercase tracking-wider text-text-secondary opacity-70">
+              Sound Ambiance
+            </Text>
+          </View>
           {SLEEP_SOUNDS.map((sound) => {
             const selected = selectedSound.id === sound.id;
             return (
               <TouchableOpacity
                 key={sound.id}
-                className="rounded-xl p-4 mb-2 flex-row items-center"
+                className="rounded-2xl p-4 mb-3 flex-row items-center border"
                 style={{
                   backgroundColor: selected ? `${sound.color}15` : colors.card,
-                  borderWidth: selected ? 2 : 1,
                   borderColor: selected ? sound.color : colors.border,
                 }}
                 onPress={() => setSelectedSound(sound)}
               >
                 <View
-                  className="w-12 h-12 rounded-full items-center justify-center mr-3"
+                  className="w-12 h-12 rounded-2xl items-center justify-center mr-4"
                   style={{ backgroundColor: `${sound.color}20` }}
                 >
                   <Text style={{ fontSize: 24 }}>{sound.icon}</Text>
                 </View>
                 <Text
-                  className="text-base font-medium flex-1"
+                  className="text-base font-bold flex-1"
                   style={{ color: colors.text }}
                 >
                   {sound.name}
                 </Text>
                 {selected && (
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={22}
-                    color={sound.color}
-                  />
+                  <Ionicons name="checkmark-circle" size={22} color={sound.color} />
                 )}
               </TouchableOpacity>
             );
           })}
 
           {/* Fade duration */}
-          <View className="mt-6">
-            <Text
-              className="text-lg font-bold mb-3"
-              style={{ color: colors.text }}
-            >
-              Fade Out
+          <View className="mt-6 mb-4">
+            <Text className="text-sm font-bold uppercase tracking-wider text-text-secondary opacity-70">
+              Fade Out (Final Minutes)
             </Text>
-            <View className="flex-row gap-2">
-              {[1, 3, 5, 10].map((min) => {
-                const selected = fadeMinutes === min;
-                return (
-                  <TouchableOpacity
-                    key={min}
-                    className="px-4 py-2 rounded-full flex-1"
-                    style={{
-                      backgroundColor: selected
-                        ? colors.primary
-                        : colors.surface,
-                      borderWidth: selected ? 0 : 1,
-                      borderColor: colors.border,
-                    }}
-                    onPress={() => setFadeMinutes(min)}
+          </View>
+          <View className="flex-row gap-2">
+            {[1, 3, 5, 10].map((min) => {
+              const selected = fadeMinutes === min;
+              return (
+                <TouchableOpacity
+                  key={min}
+                  className="px-4 py-2 rounded-xl flex-1 border items-center shadow-sm"
+                  style={{
+                    backgroundColor: selected ? colors.primary : colors.card,
+                    borderColor: selected ? colors.primary : colors.border,
+                  }}
+                  onPress={() => setFadeMinutes(min)}
+                >
+                  <Text
+                    className="text-sm font-bold"
+                    style={{ color: selected ? "white" : colors.text }}
                   >
-                    <Text
-                      className="text-sm font-semibold text-center"
-                      style={{ color: selected ? "white" : colors.text }}
-                    >
-                      {min} min
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+                    {min} min
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
-          {/* Start button */}
-          <View className="absolute bottom-0 left-0 right-0 px-6 pb-10">
-            <TouchableOpacity
-              className="w-full py-4 rounded-2xl items-center"
-              style={{ backgroundColor: colors.primary }}
-              onPress={handleStart}
-            >
-              <Text className="text-white text-lg font-bold">
-                Start Sleep Timer
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </ScrollView >
-      </View >
+        </ScrollView>
 
-
+        {/* Start button fixed at bottom above tab bar */}
+        <View
+          className="absolute left-0 right-0 px-6"
+          style={{ bottom: insets.bottom + 90 }}
+        >
+          <TouchableOpacity
+            className="w-full py-4 rounded-2xl items-center shadow-lg"
+            style={{ backgroundColor: colors.primary }}
+            onPress={handleStart}
+          >
+            <Text className="text-white text-lg font-bold">
+              Start Sleep Timer
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
     );
   }
 

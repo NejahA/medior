@@ -1,16 +1,17 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from 'expo-image-picker';
 import { Link, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Image, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "../../contexts/ThemeContext";
 import { getProfile, saveProfile, UserProfile } from "../utils/profileStorage";
 import { getProgress } from "../utils/progressStorage";
-import { useTheme } from "./contexts/ThemeContext";
 
 export default function ProfileScreen() {
-  const { colors, activeTheme, toggleTheme } = useTheme();
+  const { colors, activeTheme } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<UserProfile>({
@@ -67,7 +68,6 @@ export default function ProfileScreen() {
   };
 
   const pickImage = async () => {
-    // No permissions request is necessary for launching the image library
     let result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: true,
@@ -87,7 +87,7 @@ export default function ProfileScreen() {
   return (
     <View className="flex-1 bg-background-light dark:bg-background-dark">
       <SafeAreaView edges={['top']} className="flex-1">
-        <ScrollView contentContainerStyle={{ paddingBottom: 160 }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
 
           {/* Header / Profile Card */}
           <View className="items-center py-8 px-6 bg-card-light dark:bg-card-dark mb-6 border-b border-gray-100 dark:border-gray-800 rounded-b-[32px] shadow-sm">
@@ -128,21 +128,6 @@ export default function ProfileScreen() {
 
             <Text className="text-sm text-primary font-medium">{currentLevel}</Text>
             <Text className="text-xs text-text-secondary mt-1">Meditation Journey</Text>
-
-            {/* <View className="flex-row mt-6 gap-3">
-              <TouchableOpacity
-                onPress={() => setIsEditing(true)}
-                className="px-6 py-2 bg-primary rounded-full shadow-lg shadow-primary/30"
-              >
-                <Text className="text-white font-bold text-sm">Edit Name</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={toggleTheme}
-                className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 items-center justify-center border border-gray-200 dark:border-gray-700"
-              >
-                <Ionicons name={activeTheme === 'dark' ? 'sunny' : 'moon'} size={20} color={colors.text} />
-              </TouchableOpacity>
-            </View> */}
           </View>
 
           {/* Stats Overview */}
@@ -179,15 +164,7 @@ export default function ProfileScreen() {
                 <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
               </TouchableOpacity>
             </Link>
-
-            {/* <TouchableOpacity className="flex-row items-center p-4 rounded-2xl bg-card-light dark:bg-card-dark border border-gray-100 dark:border-gray-800 mt-4">
-              <View className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-900/10 items-center justify-center mr-4">
-                <Ionicons name="log-out-outline" size={22} color="#EF4444" />
-              </View>
-              <Text className="flex-1 text-base font-semibold text-red-500">Log Out</Text>
-            </TouchableOpacity> */}
           </View>
-
         </ScrollView>
       </SafeAreaView>
     </View>

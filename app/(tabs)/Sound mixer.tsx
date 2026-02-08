@@ -9,7 +9,7 @@ import {
 import { useState, useEffect, useRef } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import Slider from "@react-native-community/slider";
-import { useTheme } from "../(tabs)/contexts/ThemeContext";
+import { useTheme } from "../../contexts/ThemeContext";
 import {
   SoundMixer,
   AMBIENT_SOUNDS,

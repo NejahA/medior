@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useTheme } from "../(tabs)/contexts/ThemeContext";
+import { useTheme } from "../../contexts/ThemeContext";
 import {
   CategoryType,
   getAllCategories,

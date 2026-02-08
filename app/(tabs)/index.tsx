@@ -1,13 +1,13 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "../../contexts/ThemeContext";
 import { getAchievements } from "../utils/achievements";
 import { MEDITATION_SESSIONS } from "../utils/categories ";
 import { getRecentSessions } from "../utils/favorites";
 import { getAllSessionProgress, getProgress } from "../utils/progressStorage";
-import { useTheme } from "./contexts/ThemeContext";
 
 // build a map for quick lookup
 const sessionMap: Record<string, { title: string; description: string }> = {};
@@ -37,6 +37,7 @@ function getDailyQuote(): string {
 export default function HomeScreen() {
   const { colors, activeTheme } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [stats, setStats] = useState({
     streak: 0,
@@ -132,7 +133,7 @@ export default function HomeScreen() {
       <SafeAreaView edges={['top']} className="flex-1">
         <ScrollView
           className="flex-1"
-          contentContainerStyle={{ paddingBottom: 120, paddingTop: 10 }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 120, paddingTop: 10 }}
           showsVerticalScrollIndicator={false}
         >
           {/* Header */}
@@ -158,7 +159,7 @@ export default function HomeScreen() {
             <View className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -mr-16 -mt-16" />
             <View className="absolute bottom-0 left-0 w-32 h-32 bg-white/10 rounded-full -ml-16 -mb-16" />
 
-            <Ionicons name="quote" size={32} color="rgba(255,255,255,0.8)" />
+            <Ionicons name="chatbubble-ellipses" size={32} color="rgba(255,255,255,0.8)" />
             <Text className="text-white text-xl font-medium leading-relaxed mt-4 mb-2">
               {getDailyQuote()}
             </Text>

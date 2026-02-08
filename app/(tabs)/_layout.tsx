@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CustomTabBar } from "../../components/CustomTabBar";
-import { useTheme } from "./contexts/ThemeContext";
+import { useTheme } from "../../contexts/ThemeContext";
 
 export default function TabLayout() {
   const { colors, activeTheme } = useTheme();
@@ -124,15 +124,7 @@ export default function TabLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: "Settings",
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons name={focused ? "settings" : "settings-outline"} size={size} color={color} />
-          ),
-        }}
-      />
+
 
       {/* Internal utility screens - Now exposed as requested by user */}
       <Tabs.Screen
@@ -159,6 +151,15 @@ export default function TabLayout() {
           title: "Profile",
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons name={focused ? "person" : "person-outline"} size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: "Settings",
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons name={focused ? "settings" : "settings-outline"} size={size} color={color} />
           ),
         }}
       />

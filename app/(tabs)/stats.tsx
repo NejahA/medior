@@ -1,15 +1,16 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from "../../contexts/ThemeContext";
 import { getAchievementStats } from '../utils/achievements';
 import { getMoodStats } from '../utils/moodtracker';
 import { getAllSessionProgress, getProgress } from '../utils/progressStorage';
-import { useTheme } from "./contexts/ThemeContext";
 
 export default function StatsScreen() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
   const [stats, setStats] = useState({
     streak: 0,
@@ -136,7 +137,7 @@ export default function StatsScreen() {
       <SafeAreaView edges={['top']} className="flex-1">
         <ScrollView
           className="flex-1"
-          contentContainerStyle={{ paddingBottom: 100 }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
           showsVerticalScrollIndicator={false}
         >
           {/* Header */}

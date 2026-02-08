@@ -1,9 +1,26 @@
 import { Stack } from "expo-router";
+import { useColorScheme as useNativeWindColorScheme } from "nativewind";
 import { useEffect } from "react";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ThemeProvider, useTheme } from "../contexts/ThemeContext";
 import "../global.css";
-import { ThemeProvider } from "./(tabs)/contexts/ThemeContext";
 import { preloadAllAudio } from "./utils/preloadAudio";
+
+function ThemeSync({ children }: { children: React.ReactNode }) {
+  const { activeTheme } = useTheme();
+  const { setColorScheme } = useNativeWindColorScheme();
+
+  useEffect(() => {
+    setColorScheme(activeTheme);
+  }, [activeTheme, setColorScheme]);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: activeTheme === 'dark' ? '#0F172A' : '#F9FAFB' }}>
+      {children}
+    </View>
+  );
+}
 
 /*************  ✨ Windsurf Command ⭐  *************/
 /**
@@ -14,15 +31,16 @@ import { preloadAllAudio } from "./utils/preloadAudio";
 /*******  3a75cbe7-0460-4da1-b90b-54f84a2a1d0d  *******/ export default function RootLayout() {
   useEffect(() => {
     preloadAllAudio();
-    // NavigationBar calls removed because edgeToEdgeEnabled is true in app.json
   }, []);
 
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-        </Stack>
+        <ThemeSync>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(tabs)" />
+          </Stack>
+        </ThemeSync>
       </ThemeProvider>
     </SafeAreaProvider>
   );

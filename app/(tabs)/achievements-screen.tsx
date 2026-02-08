@@ -1,16 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from "../../contexts/ThemeContext";
 import {
   Achievement,
   getAchievementStats,
   getAchievements
 } from '../utils/achievements';
-import { useTheme } from "./contexts/ThemeContext";
 
 export default function AchievementsScreen() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [achievements, setAchievements] = useState<(Achievement & { unlocked?: boolean })[]>([]);
   const [stats, setStats] = useState({ unlocked: 0, total: 0, percentage: 0 });
   const [filter, setFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
@@ -120,7 +121,7 @@ export default function AchievementsScreen() {
         </View> */}
 
         {/* List */}
-        <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 0, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 0, paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
           {filteredAchievements.map(achievement => {
             const progressPercent = getProgressPercentage(achievement);
             const catColor = getCategoryColor(achievement.category);

@@ -7,7 +7,7 @@ import {
   Text,
   View
 } from "react-native";
-import { useTheme } from "../(tabs)/contexts/ThemeContext";
+import { useTheme } from "../../contexts/ThemeContext";
 import { getAchievements } from "../utils/achievements";
 import { getMoodEntries } from "../utils/moodtracker";
 import { getAllSessionProgress, getProgress } from "../utils/progressStorage";

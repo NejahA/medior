@@ -1,8 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from "../../contexts/ThemeContext";
 import { MEDITATION_SESSIONS } from '../utils/categories ';
 import {
   Collection,
@@ -14,13 +15,13 @@ import {
   markSessionCompleted,
   resetCollectionProgress
 } from '../utils/collections';
-import { useTheme } from "./contexts/ThemeContext";
 
 type View_ = 'list' | 'detail' | 'create';
 
 export default function CollectionsScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [view, setView] = useState<View_>('list');
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -76,7 +77,8 @@ export default function CollectionsScreen() {
     await markSessionCompleted(selected.id, audioKey);
     const progress = await getCollectionProgress(selected.id);
     setCompletedSessions(progress?.completedSessions || []);
-    setCompletionMap(async prev => ({ ...prev, [selected.id]: await getCompletionPercentage(selected.id) }));
+    const newPct = await getCompletionPercentage(selected.id);
+    setCompletionMap(prev => ({ ...prev, [selected.id]: newPct }));
   };
 
   const handleCreate = async () => {
@@ -120,7 +122,7 @@ export default function CollectionsScreen() {
           </View>
 
           <ScrollView
-            contentContainerStyle={{ padding: 24, paddingBottom: 100 }}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 120 }}
             showsVerticalScrollIndicator={false}
           >
             {collections.map(c => {
@@ -200,7 +202,7 @@ export default function CollectionsScreen() {
             </TouchableOpacity>
           </View>
 
-          <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+          <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 180 }}>
             {/* Collection Info */}
             <View className="px-6 mb-8 items-center">
               <View className="w-24 h-24 rounded-3xl items-center justify-center mb-4 shadow-sm bg-white dark:bg-gray-800">
@@ -279,7 +281,10 @@ export default function CollectionsScreen() {
           </ScrollView>
 
           {/* Continue / Reset footer */}
-          <View className="absolute bottom-0 left-0 right-0 p-6 bg-white/90 dark:bg-gray-900/90 border-t border-gray-100 dark:border-gray-800 blur-md">
+          <View
+            className="absolute left-0 right-0 p-6 bg-white/90 dark:bg-gray-900/90 border-t border-gray-100 dark:border-gray-800 blur-md"
+            style={{ bottom: insets.bottom + 70 }}
+          >
             <TouchableOpacity
               className="w-full py-4 rounded-2xl items-center mb-3 shadow-lg shadow-black/5"
               style={{ backgroundColor: selected.color }}
@@ -315,7 +320,7 @@ export default function CollectionsScreen() {
           <Text className="text-lg font-bold text-text-primary dark:text-white">Create Program</Text>
         </View>
 
-        <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 120 }}>
+        <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: insets.bottom + 180 }}>
           {/* Name */}
           <View className="mb-6">
             <Text className="text-sm font-bold text-text-secondary mb-2 uppercase tracking-wide">Program Details</Text>
@@ -375,7 +380,10 @@ export default function CollectionsScreen() {
         </ScrollView>
 
         {/* Create button */}
-        <View className="absolute bottom-0 left-0 right-0 p-6 bg-white/90 dark:bg-gray-900/90 border-t border-gray-100 dark:border-gray-800">
+        <View
+          className="absolute left-0 right-0 p-6 bg-white/90 dark:bg-gray-900/90 border-t border-gray-100 dark:border-gray-800"
+          style={{ bottom: insets.bottom + 70 }}
+        >
           <TouchableOpacity
             className={`w-full py-4 rounded-2xl items-center shadow-lg ${!createName.trim() || createSessions.length === 0 ? 'bg-gray-300 dark:bg-gray-700' : 'bg-primary shadow-primary/30'}`}
             onPress={handleCreate}

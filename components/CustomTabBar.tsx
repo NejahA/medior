@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTheme } from "../app/(tabs)/contexts/ThemeContext";
+import { useTheme } from "../contexts/ThemeContext";
 
 export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
     const { colors, activeTheme } = useTheme();

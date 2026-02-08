@@ -1,8 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from "../../contexts/ThemeContext";
 import {
   JournalEntry,
   createJournalEntry,
@@ -12,7 +13,6 @@ import {
   getDailyPrompt,
   getJournalStats
 } from '../utils/meditationJournal';
-import { useTheme } from "./contexts/ThemeContext";
 
 type View_ = 'list' | 'create' | 'detail';
 
@@ -21,6 +21,7 @@ const MOOD_EMOJIS = ['', '😢', '😔', '😐', '🙂', '😄'];
 
 export default function JournalScreen() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const [view, setView] = useState<View_>('list');
@@ -184,7 +185,7 @@ export default function JournalScreen() {
           )}
 
           {/* Entry list */}
-          <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 16, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+          <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 16, paddingBottom: insets.bottom + 160 }} showsVerticalScrollIndicator={false}>
             {filteredEntries.map(entry => (
               <TouchableOpacity
                 key={entry.id}

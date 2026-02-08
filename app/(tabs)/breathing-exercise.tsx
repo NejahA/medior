@@ -1,11 +1,11 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Text, TouchableOpacity, View } from "react-native";
-// import { useTheme } from '../contexts/ThemeContext';
+import { Animated, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "../../contexts/ThemeContext";
 import { checkAndUnlockAchievements } from "../utils/achievements";
 import { updateProgress } from "../utils/progressStorage";
-import { useTheme } from "./contexts/ThemeContext";
 // Breathing patterns (all times in seconds)
 export const BREATHING_PATTERNS = [
   {
@@ -76,6 +76,7 @@ type BreathPhase = "inhale" | "hold1" | "exhale" | "hold2";
 export default function BreathingExerciseScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   // Setup state
   const [selectedPattern, setSelectedPattern] = useState(BREATHING_PATTERNS[0]);
@@ -91,8 +92,8 @@ export default function BreathingExerciseScreen() {
   const opacity = useRef(new Animated.Value(1)).current;
 
   // Timers
-  const tickRef = useRef<NodeJS.Timeout | null>(null);
-  const phaseRef = useRef<NodeJS.Timeout | null>(null);
+  const tickRef = useRef<any>(null);
+  const phaseRef = useRef<any>(null);
 
   // Start exercise
   const handleStart = () => {
@@ -191,7 +192,7 @@ export default function BreathingExerciseScreen() {
 
     // Save progress
     updateProgress("breathing_exercise", totalSeconds, totalSeconds);
-    checkAndUnlockAchievements();
+    checkAndUnlockAchievements("breathing", totalSeconds);
   };
 
   // Animations for each phase
@@ -276,13 +277,22 @@ export default function BreathingExerciseScreen() {
           </View>
         </View>
 
-        <View className="flex-1 px-6 pt-6" style={{ paddingBottom: 120 }}>
-          <Text
-            className="text-base mb-4"
-            style={{ color: colors.textSecondary }}
-          >
-            Choose a breathing pattern to practice mindful breathing
-          </Text>
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{
+            paddingHorizontal: 24,
+            paddingBottom: insets.bottom + 180
+          }}
+          showsVerticalScrollIndicator={false}
+        >
+          <View className="mt-8 mb-4">
+            <Text
+              className="text-base"
+              style={{ color: colors.textSecondary }}
+            >
+              Choose a breathing pattern to practice mindful breathing
+            </Text>
+          </View>
 
           {/* Pattern cards */}
           {BREATHING_PATTERNS.map((pattern) => {
@@ -347,7 +357,7 @@ export default function BreathingExerciseScreen() {
                               pattern.exhale +
                               pattern.hold2) *
                               pattern.cycles) /
-                              60,
+                            60,
                           )}{" "}
                           min
                         </Text>
@@ -365,12 +375,15 @@ export default function BreathingExerciseScreen() {
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
 
         {/* Start button */}
-        <View className="absolute bottom-0 left-0 right-0 px-6 pb-10">
+        <View
+          className="absolute left-0 right-0 px-6"
+          style={{ bottom: insets.bottom + 90 }}
+        >
           <TouchableOpacity
-            className="w-full py-4 rounded-2xl items-center"
+            className="w-full py-4 rounded-2xl items-center shadow-lg"
             style={{ backgroundColor: selectedPattern.color }}
             onPress={handleStart}
           >
